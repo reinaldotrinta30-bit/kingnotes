@@ -679,35 +679,39 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
           value={meta.title}
           onFocus={() => setActiveField('title')}
           onChange={(e) => updateCardMeta(cardId, { title: e.target.value })}
-          placeholder="Título do Card..."
+          placeholder="Título (opcional)..."
           style={titleProps.textStyle}
           className={`w-full bg-transparent leading-snug tracking-tight text-zinc-100 placeholder:text-zinc-500 focus:outline-none ${titleProps.textClassName}`}
         />
       </div>
 
-      {/* CONTEÚDO RICO COM TIPOGRAFIA EM TEMPO REAL */}
-      <div style={typoStyle} className="kc-no-scrollbar min-h-0 flex-1 cursor-text overflow-y-auto">
-        <EditorContent editor={editor} />
-      </div>
-
       {/* OBSERVAÇÃO RÁPIDA / PEGADINHA INLINE + PERSONALIZADOR */}
-      <div className="mt-2 flex items-center gap-1.5">
-        <input
-          value={calloutConfig.text ?? ''}
-          onChange={(e) =>
-            updateCardMeta(cardId, {
-              notes: e.target.value,
-              callout: { ...calloutConfig, text: e.target.value },
-            })
-          }
-          placeholder="Nota / pegadinha de banca..."
-          className="min-w-0 flex-1 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-2.5 py-1 text-[11px] text-amber-200 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
-        />
-        <CalloutCustomizerPopover
+<div className="mt-2 flex items-center gap-1.5">
+  <input
+    value={calloutConfig.text ?? ''}
+    onChange={(e) =>
+      updateCardMeta(cardId, {
+        notes: e.target.value,
+        callout: { ...calloutConfig, text: e.target.value },
+      })
+    }
+    style={{
+      fontFamily: getFontFamilyCss(
+        calloutConfig.fontFamily ?? meta.typography?.fontFamily
+      ),
+      ...(calloutConfig.fontSize
+        ? { fontSize: `${calloutConfig.fontSize}px` }
+        : {}),
+    }}
+    placeholder="Nota / pegadinha de banca..."
+    className="min-w-0 flex-1 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-2.5 py-1 text-[11px] text-amber-200 placeholder:text-zinc-500 focus:border-amber-500/60 focus:outline-none"
+  />
+  <CalloutCustomizerPopover
           compact
           align="right"
           value={calloutConfig}
           theme={theme}
+          inheritedFontFamily={meta.typography?.fontFamily}
           onChange={(next) =>
             updateCardMeta(cardId, {
               notes: next.text ?? '',
@@ -715,7 +719,7 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
             })
           }
         />
-      </div>
+</div>
 
       {/* TAGS INLINE */}
       <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-zinc-800/70 pt-1.5">

@@ -89,6 +89,10 @@ const SPEECH_PATH =
 interface CanvasTopicNodeData {
   node: CanvasNodePosition;
   onQuickSubtopic?: (parentId: string) => void;
+  onQuickAddConnected?: (
+    parentId: string,
+    anchor?: { screenX: number; screenY: number }
+  ) => void;
 }
 
 export const CanvasTopicNode = memo(function CanvasTopicNode({
@@ -104,7 +108,7 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
   const uid = useId().replace(/:/g, '');
   const sketchFilterId = `kc-tsk-${uid}`;
 
-  const { node, onQuickSubtopic } = data;
+  const { node, onQuickSubtopic, onQuickAddConnected } = data;
   const isEditing = editingTopicNodeId === id;
 
   const [draft, setDraft] = useState(node.label ?? 'Novo Tópico');
@@ -1076,7 +1080,7 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
               type="target"
               position={h.pos}
               id={`t-${h.id}`}
-              className={`!z-50 !h-3 !w-3 !border-2 !border-[#161920] !bg-indigo-400 transition-opacity ${
+              className={`!z-50 !h-3.5 !w-3.5 !border-2 !border-[#161920] !bg-indigo-400 transition-opacity ${
                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
               }`}
             />
@@ -1084,25 +1088,30 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
               type="source"
               position={h.pos}
               id={`s-${h.id}`}
-              className={`!z-50 !h-3 !w-3 !border-2 !border-[#161920] !bg-indigo-400 transition-opacity ${
+              className={`!z-50 !h-3.5 !w-3.5 !border-2 !border-[#161920] !bg-indigo-400 transition-opacity ${
                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
               }`}
             />
           </React.Fragment>
         ))}
 
-      {!isEditing && onQuickSubtopic && (
+      {!isEditing && (onQuickAddConnected || onQuickSubtopic) && (
         <button
           type="button"
+          onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
-            onQuickSubtopic(id);
+            if (onQuickAddConnected) {
+              onQuickAddConnected(id, { screenX: e.clientX, screenY: e.clientY });
+            } else if (onQuickSubtopic) {
+              onQuickSubtopic(id);
+            }
           }}
-          className={`nodrag nopan absolute -right-3 top-1/2 z-50 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-indigo-400/80 bg-[#161920] text-indigo-300 shadow-lg transition hover:scale-110 hover:bg-indigo-600 hover:text-white ${
+          className={`nodrag nopan absolute -right-9 top-1/2 z-40 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border border-indigo-400/80 bg-[#161920] text-indigo-300 shadow-lg transition hover:scale-110 hover:bg-indigo-600 hover:text-white ${
             selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
           }`}
-          title="Criar subtópico conectado (ou aperte Tab)"
-          aria-label="Criar subtópico conectado"
+          title="Adicionar item conectado (Card, Tópico, Texto, Imagem ou Elemento — atalho Tab)"
+          aria-label="Adicionar item conectado"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>

@@ -563,7 +563,7 @@ export const CanvasTextNode = memo(function CanvasTextNode({
         }`}
       >
         {!isEditing && hasCallout && (calloutPos === 'top' || calloutPos === 'badge') && (
-          <CalloutBadge config={node.callout!} theme={theme} className="mb-2" />
+          <CalloutBadge config={node.callout!} theme={theme} inheritedFontFamily={node.typography?.fontFamily} className="mb-2" />
         )}
 
         {isEditing ? (
@@ -593,7 +593,7 @@ export const CanvasTextNode = memo(function CanvasTextNode({
         )}
 
         {!isEditing && hasCallout && calloutPos !== 'top' && calloutPos !== 'badge' && (
-          <CalloutBadge config={node.callout!} theme={theme} className="mt-2" />
+          <CalloutBadge config={node.callout!} theme={theme} inheritedFontFamily={node.typography?.fontFamily} className="mt-2" />
         )}
       </div>
     </div>

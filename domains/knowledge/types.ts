@@ -88,6 +88,8 @@ export interface CardCalloutConfig {
   icon?: string;
   emphasis?: CalloutEmphasis;
   align?: 'left' | 'center' | 'right';
+  fontFamily?: StudyFontId;
+  fontSize?: number;
 }
 
 /** Tópicos, Subtópicos e Balões de Mapa Mental / Fluxograma */
@@ -221,7 +223,7 @@ export interface KnowledgeCardMeta extends SyncableEntity {
   notebookIds?: string[];
   color: 'default' | 'amber' | 'emerald' | 'sky' | 'rose' | 'violet';
   emoji?: string;
-  paperStyle?: 'plain' | 'lined' | 'grid' | 'dotted' | 'cornell';
+  paperStyle?: 'plain' | 'lined' | 'grid' | 'dotted' | 'cornell' | 'transparent';
   borderStyle?: 'solid' | 'dashed' | 'none';
   borderWidth?: 'thin' | 'medium' | 'thick';
 

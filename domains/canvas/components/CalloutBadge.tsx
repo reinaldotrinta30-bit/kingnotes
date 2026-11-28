@@ -10,9 +10,10 @@ import {
   ShieldAlert,
   Bookmark,
 } from 'lucide-react';
-import { CalloutPreset, CardCalloutConfig } from '@/domains/knowledge/types';
+import { CalloutPreset, CardCalloutConfig, StudyFontId } from '@/domains/knowledge/types';
 import { ClozeText } from '@/domains/review/components/ClozeText';
 import { hexToRgbaString } from '../utils/contrast';
+import { getFontFamilyCss } from '../utils/studyFonts';
 
 export interface CalloutVisualPreset {
   label: string;
@@ -124,10 +125,16 @@ export function resolveCalloutVisualColors(
 interface CalloutBadgeProps {
   config: CardCalloutConfig;
   theme: 'dark' | 'paper';
+  inheritedFontFamily?: StudyFontId;
   className?: string;
 }
 
-export function CalloutBadge({ config, theme, className = '' }: CalloutBadgeProps) {
+export function CalloutBadge({
+  config,
+  theme,
+  inheritedFontFamily,
+  className = '',
+}: CalloutBadgeProps) {
   const text = (config.text ?? '').trim();
   if (!text || config.visible === false) return null;
 
@@ -154,6 +161,12 @@ export function CalloutBadge({ config, theme, className = '' }: CalloutBadgeProp
     return <IconComp className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-90" />;
   };
 
+  const resolvedFontFamily = getFontFamilyCss(config.fontFamily ?? inheritedFontFamily);
+  const typographyStyle: React.CSSProperties = {
+    fontFamily: resolvedFontFamily,
+    ...(config.fontSize ? { fontSize: `${config.fontSize}px` } : {}),
+  };
+
   if (isPill) {
     return (
       <div className={`flex ${alignClass} ${className}`}>
@@ -162,6 +175,7 @@ export function CalloutBadge({ config, theme, className = '' }: CalloutBadgeProp
             backgroundColor: bgStyle,
             borderColor: borderStyle,
             color: textStyle,
+            ...typographyStyle,
           }}
           className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-snug"
         >
@@ -181,6 +195,7 @@ export function CalloutBadge({ config, theme, className = '' }: CalloutBadgeProp
           backgroundColor: bgStyle,
           borderLeftColor: borderStyle,
           color: textStyle,
+          ...typographyStyle,
         }}
         className={`flex items-start gap-2 rounded-r-lg border-l-[3px] px-2.5 py-1.5 text-[11.5px] leading-snug ${alignClass} ${className}`}
       >
@@ -198,6 +213,7 @@ export function CalloutBadge({ config, theme, className = '' }: CalloutBadgeProp
         backgroundColor: bgStyle,
         borderColor: borderStyle,
         color: textStyle,
+        ...typographyStyle,
       }}
       className={`flex items-start gap-2 rounded-lg border px-2.5 ${
         isAlertBox ? 'py-2 border-2 font-medium shadow-sm' : 'py-1.5'

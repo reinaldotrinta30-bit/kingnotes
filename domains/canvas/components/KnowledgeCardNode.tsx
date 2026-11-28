@@ -29,8 +29,18 @@ const COLOR_ACCENT: Record<KnowledgeCardMeta['color'], string> = {
   violet: 'border-violet-500/40 bg-[#181624]/95 hover:border-violet-400/75',
 };
 
+const TRANSPARENT_BORDER_ACCENT: Record<KnowledgeCardMeta['color'], string> = {
+  default: 'border-zinc-700/70 hover:border-zinc-500/80',
+  amber: 'border-amber-500/45 hover:border-amber-400/80',
+  emerald: 'border-emerald-500/45 hover:border-emerald-400/80',
+  sky: 'border-sky-500/45 hover:border-sky-400/80',
+  rose: 'border-rose-500/45 hover:border-rose-400/80',
+  violet: 'border-violet-500/45 hover:border-violet-400/80',
+};
+
 const PAPER_CLASS: Record<NonNullable<KnowledgeCardMeta['paperStyle']>, string> = {
   plain: '',
+  transparent: '',
   lined: 'kc-paper-lined',
   grid: 'kc-paper-grid',
   dotted: 'kc-paper-dotted',
@@ -196,41 +206,8 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
     setTimeout(() => fitView({ duration: 500, padding: 0.2 }), 40);
   };
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    if (isEditingInline) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onSaveViewport?.();
-
-    const allNodes = getNodes();
-    const allEdges = getEdges();
-    const current = allNodes.find((n) => n.id === id);
-    const selectedNodes = allNodes.filter(
-      (n) => n.selected && n.type !== 'canvasGroup' && n.type !== 'panoramaSection'
-    );
-
-    let nodesToFit = [];
-    if (current?.selected && selectedNodes.length > 1) {
-      nodesToFit = selectedNodes;
-    } else {
-      const descendants = new Set<string>([id]);
-      const queue = [id];
-      while (queue.length > 0) {
-        const curr = queue.shift()!;
-        allEdges
-          .filter((edge) => edge.source === curr)
-          .forEach((edge) => {
-            if (!descendants.has(edge.target)) {
-              descendants.add(edge.target);
-              queue.push(edge.target);
-            }
-          });
-      }
-      nodesToFit = allNodes.filter((n) => descendants.has(n.id));
-    }
-
-    fitView({ nodes: nodesToFit, duration: 600, padding: 0.15 });
-  };
+  // Clique direito e arraste com botão direito agora são tratados pelo motor unificado do Canvas
+  void onSaveViewport;
 
   const shouldMaskBody = canvasRecallMode && !isRevealed && !isEditingInline;
   const paperClass = PAPER_CLASS[card.paperStyle ?? 'plain'];
@@ -241,33 +218,41 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
   const callout = resolveCardCallout(card);
   const titleStyle = resolveCardTitleStyle(card);
   const titleProps = buildCardTitleRenderProps(titleStyle);
+  const hasTitle = Boolean((card.title ?? '').trim());
+  const isTransparentPaper = card.paperStyle === 'transparent' && !isEditingInline;
   const hasStatusIcons = card.importance === 'critical' || card.isPinned || card.isFavorite;
   const isFullWidthTitle = titleStyle.textAlign !== 'left' || titleProps.hasBannerBg;
   const calloutVisible = Boolean((callout.text ?? '').trim()) && callout.visible !== false;
   const calloutPos = callout.position ?? 'bottom';
   const hasFooterTags = card.tags.length > 0 || (canvasRecallMode && isRevealed);
   const isTitleOnly =
-    isAutoSize && !isEditingInline && !isZoomedOut && isBodyEmpty && !calloutVisible && !hasFooterTags;
+    hasTitle &&
+    isAutoSize &&
+    !isEditingInline &&
+    !isZoomedOut &&
+    isBodyEmpty &&
+    !calloutVisible &&
+    !hasFooterTags;
 
   return (
     <div
-      onContextMenu={handleContextMenu}
       onDoubleClick={(e) => {
         e.stopPropagation();
         setInlineEditingCardId(card.id);
       }}
       className={cn(
-        'group relative flex w-full flex-col justify-between rounded-2xl text-zinc-100 shadow-lg backdrop-blur-md transition-all duration-200',
+        'group relative flex w-full flex-col justify-between rounded-2xl text-zinc-100 transition-all duration-200',
+        isTransparentPaper ? 'bg-transparent shadow-none' : 'shadow-lg backdrop-blur-md',
         isTitleOnly
           ? 'h-auto min-h-0 min-w-[110px]'
           : isAutoSize
-          ? 'h-auto min-h-[72px] min-w-[180px]'
+          ? 'h-auto min-h-[46px] min-w-[160px]'
           : 'h-full min-h-[84px] min-w-[180px]',
         isTitleOnly ? TITLE_ONLY_PADDING_CLASS[padding] : paddingClass,
         isEditingInline && 'z-50 ring-2 ring-indigo-500/90 shadow-2xl shadow-indigo-500/20',
         borderWidthClass,
         borderStyleClass,
-        COLOR_ACCENT[card.color],
+        isTransparentPaper ? TRANSPARENT_BORDER_ACCENT[card.color] : COLOR_ACCENT[card.color],
         paperClass,
         selected && !isEditingInline && 'ring-2 ring-indigo-500/80 shadow-indigo-500/20',
         isSpotlightHit && 'ring-2 ring-amber-400/75 shadow-[0_0_28px_rgba(245,158,11,0.22)]',
@@ -348,7 +333,7 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
         /* MODO 2: ZOOM MACRO (< 48%) */
         <div className="flex flex-1 flex-col items-center justify-center p-2 text-center">
           <h3 className="line-clamp-3 text-[20px] font-bold leading-snug tracking-tight text-zinc-100">
-            {card.title}
+            {hasTitle ? card.title : card.excerpt || 'Nota no Canvas'}
           </h3>
           {card.importance === 'critical' && (
             <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-3 py-0.5 text-xs font-semibold text-rose-300">
@@ -360,8 +345,28 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
         /* MODO 3: VISUALIZAÇÃO LIMPA E COMPACTA NO CANVAS */
         <>
           <div className={cn('flex min-h-0 flex-1 flex-col', !isAutoSize && 'overflow-hidden')}>
-            {/* Cabeçalho do Card (largura 100% real quando centralizado, à direita, justificado ou com faixa) */}
-            {isFullWidthTitle ? (
+            {/* Cabeçalho do Card — oculto sem cobrar espaço quando não houver título */}
+            {!hasTitle ? (
+              hasStatusIcons ? (
+                <div className="mb-1 flex shrink-0 items-center justify-end gap-1 text-zinc-400">
+                  {card.importance === 'critical' && (
+                    <span title="Alta incidência em prova">
+                      <Flame className="h-3.5 w-3.5 text-rose-400" />
+                    </span>
+                  )}
+                  {card.isPinned && (
+                    <span title="Card fixado">
+                      <Pin className="h-3.5 w-3.5 text-indigo-400" />
+                    </span>
+                  )}
+                  {card.isFavorite && (
+                    <span title="Favorito">
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                    </span>
+                  )}
+                </div>
+              ) : null
+            ) : isFullWidthTitle ? (
               <div className={cn(!isTitleOnly && 'mb-1.5', 'shrink-0')}>
                 {hasStatusIcons && (
                   <div
@@ -434,7 +439,7 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
 
             {/* Observação no Topo ou como Etiqueta */}
             {density !== 'compact' && calloutVisible && (calloutPos === 'top' || calloutPos === 'badge') && (
-              <CalloutBadge config={callout} theme={theme} className="mb-2" />
+              <CalloutBadge config={callout} theme={theme} inheritedFontFamily={card.typography?.fontFamily} className="mb-2" />
             )}
 
             {/* Corpo + Posições Lateral / Inline / Rodapé / Alerta */}
@@ -455,7 +460,7 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
                 >
                   <div className="min-w-0 flex-1">
                     {calloutVisible && calloutPos === 'inline' && (
-                      <CalloutBadge config={callout} theme={theme} className="mb-2" />
+                      <CalloutBadge config={callout} theme={theme} inheritedFontFamily={card.typography?.fontFamily} className="mb-2" />
                     )}
 
                     <CardRichPreview
@@ -467,13 +472,13 @@ export const KnowledgeCardNode = memo(function KnowledgeCardNode({
                     />
 
                     {calloutVisible && (calloutPos === 'bottom' || calloutPos === 'alert-box') && (
-                      <CalloutBadge config={callout} theme={theme} className="mt-2" />
+                      <CalloutBadge config={callout} theme={theme} inheritedFontFamily={card.typography?.fontFamily} className="mt-2" />
                     )}
                   </div>
 
                   {calloutVisible && calloutPos === 'side' && (
                     <div className="w-full shrink-0 sm:w-[38%] sm:max-w-[165px]">
-                      <CalloutBadge config={callout} theme={theme} />
+                      <CalloutBadge config={callout} theme={theme} inheritedFontFamily={card.typography?.fontFamily} />
                     </div>
                   )}
                 </div>

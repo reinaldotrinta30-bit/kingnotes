@@ -82,7 +82,10 @@ effectColor: typography?.effectColor ?? defaults.effectColor,
 }
 
 export const DEFAULT_CALLOUT_CONFIG: Required<
-  Omit<CardCalloutConfig, 'text' | 'bgColor' | 'textColor' | 'borderColor' | 'icon'>
+  Omit<
+    CardCalloutConfig,
+    'text' | 'bgColor' | 'textColor' | 'borderColor' | 'icon' | 'fontFamily' | 'fontSize'
+  >
 > = {
   visible: true,
   preset: 'highlight',

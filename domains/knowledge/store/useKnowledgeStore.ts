@@ -155,6 +155,9 @@ interface KnowledgeState {
   ) => Promise<void>;
   deleteCard: (cardId: string) => Promise<void>;
   updateCardsMetaBulk: (cardIds: string[], patch: Partial<KnowledgeCardMeta>) => Promise<void>;
+  updateCardsMetaEntries: (
+    updates: Array<{ cardId: string; patch: Partial<KnowledgeCardMeta> }>
+  ) => Promise<void>;
   deleteCanvasSelection: (nodeIds: string[], edgeIds: string[]) => Promise<void>;
   duplicateCanvasNodes: (
     nodeIds: string[],
@@ -222,6 +225,9 @@ interface KnowledgeState {
     keepAspectRatio?: boolean;
   }) => Promise<string | null>;
   updateCanvasNode: (nodeId: string, patch: Partial<CanvasNodePosition>) => Promise<void>;
+  updateCanvasNodesBulk: (
+    updates: Array<{ id: string; patch: Partial<CanvasNodePosition> }>
+  ) => Promise<void>;
   createCanvasText: (params: {
     x: number;
     y: number;
@@ -1297,6 +1303,58 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
         s.activeFullCard && updatedMap[s.activeFullCard.meta.id]
           ? { ...s.activeFullCard, meta: updatedMap[s.activeFullCard.meta.id] }
           : s.activeFullCard,
+    }));
+
+    await Promise.all(toSave.map((m) => repo.saveCard(m)));
+  },
+
+  updateCardsMetaEntries: async (updates) => {
+    if (updates.length === 0) return;
+    const repo = getKnowledgeRepository();
+    const state = get();
+    const now = Date.now();
+    const updatedMap: Record<string, KnowledgeCardMeta> = { ...state.cardsById };
+    const toSave: KnowledgeCardMeta[] = [];
+
+    recordHistory(
+      `cardsEntries:${updates
+        .map((u) => u.cardId)
+        .sort()
+        .join(',')}`
+    );
+
+    for (const { cardId, patch } of updates) {
+      const current = updatedMap[cardId];
+      if (!current) continue;
+      const updated: KnowledgeCardMeta = {
+        ...current,
+        ...patch,
+        updatedAt: now,
+        version: current.version + 1,
+        syncStatus: 'pending_push',
+      };
+      updated.searchTokens = buildSearchTokens([
+        updated.title,
+        updated.excerpt,
+        updated.notes,
+        ...updated.tags,
+      ]);
+      updatedMap[cardId] = updated;
+      toSave.push(updated);
+    }
+
+    if (toSave.length === 0) return;
+
+    set((s) => ({
+      cardsById: updatedMap,
+      activeFullCard:
+        s.activeFullCard && updatedMap[s.activeFullCard.meta.id]
+          ? { ...s.activeFullCard, meta: updatedMap[s.activeFullCard.meta.id] }
+          : s.activeFullCard,
+      secondaryFullCard:
+        s.secondaryFullCard && updatedMap[s.secondaryFullCard.meta.id]
+          ? { ...s.secondaryFullCard, meta: updatedMap[s.secondaryFullCard.meta.id] }
+          : s.secondaryFullCard,
     }));
 
     await Promise.all(toSave.map((m) => repo.saveCard(m)));
@@ -2554,6 +2612,40 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
       canvasNodes: s.canvasNodes.map((n) => (n.id === nodeId ? updated : n)),
     }));
     await repo.upsertCanvasNodes([updated]);
+  },
+
+  updateCanvasNodesBulk: async (updates) => {
+    if (updates.length === 0) return;
+    const repo = getKnowledgeRepository();
+    const state = get();
+    const patchMap = new Map(updates.map((u) => [u.id, u.patch]));
+    const now = Date.now();
+    const modified: CanvasNodePosition[] = [];
+
+    recordHistory(
+      `nodesBulk:${updates
+        .map((u) => u.id)
+        .sort()
+        .join(',')}`
+    );
+
+    const nextNodes = state.canvasNodes.map((n) => {
+      const patch = patchMap.get(n.id);
+      if (!patch) return n;
+      const updated: CanvasNodePosition = {
+        ...n,
+        ...patch,
+        updatedAt: now,
+        version: n.version + 1,
+        syncStatus: 'pending_push',
+      };
+      modified.push(updated);
+      return updated;
+    });
+
+    if (modified.length === 0) return;
+    set({ canvasNodes: nextNodes });
+    await repo.upsertCanvasNodes(modified);
   },
 
   createCanvasText: async ({ x, y, preset = 'plain', initialText = '', initialStyle }) => {

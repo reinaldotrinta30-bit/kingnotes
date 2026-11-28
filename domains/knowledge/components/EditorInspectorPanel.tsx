@@ -79,6 +79,7 @@ const CARD_COLORS: Array<{ id: KnowledgeCardMeta['color']; label: string; dot: s
 
 const PAPER_STYLES: Array<{ id: NonNullable<KnowledgeCardMeta['paperStyle']>; label: string }> = [
   { id: 'plain', label: 'Liso' },
+  { id: 'transparent', label: 'Sem fundo' },
   { id: 'lined', label: 'Pautado' },
   { id: 'grid', label: 'Quadriculado' },
   { id: 'dotted', label: 'Pontilhado' },
@@ -903,6 +904,79 @@ export function EditorInspectorPanel({
                 </button>
               </div>
             )}
+
+            <div className="space-y-2 rounded-xl border border-zinc-800/80 bg-[#0F1115] p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                  Fonte & Tamanho da Nota
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateCallout({ fontFamily: undefined, fontSize: undefined })}
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium transition ${
+                    !callout.fontFamily && !callout.fontSize
+                      ? 'bg-indigo-500/20 text-indigo-300'
+                      : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                  }`}
+                >
+                  Do Card (Auto)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1">
+                {STUDY_FONT_OPTIONS.map((font) => (
+                  <button
+                    key={`icf-${font.id}`}
+                    type="button"
+                    onClick={() => updateCallout({ fontFamily: font.id })}
+                    style={{ fontFamily: font.cssFamily }}
+                    className={`rounded-lg border px-1.5 py-1 text-[11px] transition ${
+                      callout.fontFamily === font.id
+                        ? 'border-indigo-500 bg-indigo-600/20 text-indigo-100'
+                        : 'border-zinc-800 bg-[#161920] text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    {font.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[10.5px] text-zinc-400">Tamanho</span>
+                <div className="flex flex-1 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCallout({ fontSize: Math.max(10, (callout.fontSize ?? 12) - 1) })
+                    }
+                    className="rounded bg-zinc-800 p-0.5 text-zinc-300 hover:bg-zinc-700"
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <input
+                    type="range"
+                    min={10}
+                    max={22}
+                    step={1}
+                    value={callout.fontSize ?? 12}
+                    onChange={(e) => updateCallout({ fontSize: Number(e.target.value) })}
+                    className="flex-1 accent-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCallout({ fontSize: Math.min(22, (callout.fontSize ?? 12) + 1) })
+                    }
+                    className="rounded bg-zinc-800 p-0.5 text-zinc-300 hover:bg-zinc-700"
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                  <span className="w-9 text-right font-mono text-[10.5px] text-zinc-200">
+                    {callout.fontSize ? `${callout.fontSize}px` : 'Auto'}
+                  </span>
+                </div>
+              </div>
+            </div>
 
             <div>
               <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500">

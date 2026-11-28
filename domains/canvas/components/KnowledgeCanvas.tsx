@@ -121,6 +121,7 @@ import {
 import { EditableEdge } from './EditableEdge';
 import { StickerLibraryPanel } from './StickerLibraryPanel';
 import { ConnectionQuickItemType, ConnectionQuickMenu } from './ConnectionQuickMenu';
+import { MultiSelectionToolbar } from './MultiSelectionToolbar';
 import { OutlineEditorView } from './OutlineEditorView';
 import { DrawingLayer } from './DrawingLayer';
 import { computeMultiAxisLayout, LayoutDirection } from '../utils/autoLayout';
@@ -160,6 +161,7 @@ const CARD_COLOR_OPTIONS: Array<{ id: KnowledgeCardMeta['color']; dot: string; l
 
 const PAPER_OPTIONS: Array<{ id: NonNullable<KnowledgeCardMeta['paperStyle']>; label: string }> = [
   { id: 'plain', label: 'Liso' },
+  { id: 'transparent', label: 'Sem fundo' },
   { id: 'lined', label: 'Pautado' },
   { id: 'grid', label: 'Quadriculado' },
   { id: 'dotted', label: 'Pontilhado' },
@@ -192,8 +194,16 @@ function computeBestEdgeHandles(sourceNode: Node, targetNode: Node) {
 }
 
 function CanvasInner() {
-  const { screenToFlowPosition, getNodes, getEdges, zoomIn, zoomOut, getViewport, setViewport } =
-    useReactFlow();
+  const {
+    screenToFlowPosition,
+    flowToScreenPosition,
+    getNodes,
+    getEdges,
+    zoomIn,
+    zoomOut,
+    getViewport,
+    setViewport,
+  } = useReactFlow();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -311,6 +321,14 @@ function CanvasInner() {
     sourceHandle: string;
     flowPos: { x: number; y: number };
   } | null>(null);
+
+  const [rightDragBox, setRightDragBox] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const suppressNextPaneContextRef = useRef(false);
 
   const clipboardIdsRef = useRef<string[]>([]);
   const viewportHistory = useRef<Viewport[]>([]);
@@ -462,6 +480,54 @@ function CanvasInner() {
       }
     },
     [pushHistorySnapshot, createSubtopic, setEditingTopicNodeId]
+  );
+
+  // Abre o mini-modal dinâmico de escolha (Card, Tópico, Texto, Imagem, Elementos) a partir do "+" ou Tab
+  const handleOpenQuickConnectFromNode = useCallback(
+    (sourceId: string, anchorScreen?: { screenX: number; screenY: number }) => {
+      const store = useKnowledgeStore.getState();
+      const srcNode = store.canvasNodes.find((n) => n.id === sourceId);
+      const rfNode = getNodes().find((n) => n.id === sourceId);
+      if (!srcNode && !rfNode) return;
+
+      const existingOutgoingCount = store.canvasEdges.filter(
+        (e) => e.sourceNodeId === sourceId
+      ).length;
+
+      const baseX = rfNode?.position.x ?? srcNode?.x ?? 0;
+      const baseY = rfNode?.position.y ?? srcNode?.y ?? 0;
+      const baseW =
+        rfNode?.measured?.width ??
+        (typeof rfNode?.style?.width === 'number' ? rfNode.style.width : srcNode?.width || 210);
+      const baseH =
+        rfNode?.measured?.height ??
+        (typeof rfNode?.style?.height === 'number' && rfNode.style.height > 0
+          ? rfNode.style.height
+          : srcNode?.height || 74);
+
+      const flowPos = {
+        x: Math.round(baseX + baseW + 115),
+        y: Math.round(
+          baseY + baseH / 2 + existingOutgoingCount * 96 - (existingOutgoingCount > 0 ? 32 : 0)
+        ),
+      };
+
+      const screenPos =
+        anchorScreen ??
+        (() => {
+          const pt = flowToScreenPosition(flowPos);
+          return { screenX: pt.x, screenY: pt.y };
+        })();
+
+      setConnectMenu({
+        sourceId,
+        sourceHandle: 's-right',
+        screenX: screenPos.screenX,
+        screenY: screenPos.screenY,
+        flowPos,
+      });
+    },
+    [getNodes, flowToScreenPosition]
   );
 
   const handleResetEdgeToAuto = useCallback(
@@ -923,7 +989,11 @@ function CanvasInner() {
             selected: prev?.selected ?? false,
             hidden: prev?.hidden ?? false,
             style: { width: cn.width || 210, height: cn.height || 74 },
-            data: { node: cn, onQuickSubtopic: handleQuickSubtopic },
+            data: {
+              node: cn,
+              onQuickSubtopic: handleQuickSubtopic,
+              onQuickAddConnected: handleOpenQuickConnectFromNode,
+            },
           });
           continue;
         }
@@ -957,6 +1027,7 @@ function CanvasInner() {
           card.callout?.visible !== false;
         const isTitleOnlyCard =
           !isEditingThis &&
+          Boolean(card.title?.trim()) &&
           (!card.excerpt?.trim() ||
             card.excerpt.trim() === 'Clique para editar seu conhecimento...') &&
           !hasCalloutText &&
@@ -1459,8 +1530,21 @@ function CanvasInner() {
   const showEdgeLabelToolbar =
     canShowContextualBar && !editingEdgeLabelId && Boolean(activeEdgeLabelRecord);
 
+  const totalSelectedNodes =
+    selectedCardNodes.length +
+    selectedGroupNodes.length +
+    selectedImageNodes.length +
+    selectedTextNodes.length +
+    selectedTopicNodes.length;
+
   const showCardSelectionToolbar =
-    canShowContextualBar && !showEdgeLabelToolbar && selectedCardNodes.length > 0;
+    canShowContextualBar &&
+    !showEdgeLabelToolbar &&
+    selectedCardNodes.length > 0 &&
+    selectedGroupNodes.length === 0 &&
+    selectedImageNodes.length === 0 &&
+    selectedTextNodes.length === 0 &&
+    selectedTopicNodes.length === 0;
   const showGroupToolbar =
     canShowContextualBar && !showEdgeLabelToolbar && Boolean(activeGroupRecord);
   const showImageToolbar =
@@ -1471,6 +1555,17 @@ function CanvasInner() {
     canShowContextualBar && !showEdgeLabelToolbar && Boolean(activeTopicRecord);
   const showEdgeToolbar =
     canShowContextualBar && !showEdgeLabelToolbar && Boolean(activeEdgeRecord);
+
+  const showMultiSelectionToolbar =
+    canShowContextualBar &&
+    !showEdgeLabelToolbar &&
+    !showCardSelectionToolbar &&
+    !showGroupToolbar &&
+    !showImageToolbar &&
+    !showTextToolbar &&
+    !showTopicToolbar &&
+    !showEdgeToolbar &&
+    (totalSelectedNodes >= 2 || (totalSelectedNodes === 0 && selectedEdges.length >= 2));
 
   const handleGroupSelectedItems = async () => {
     if (selectedGroupableNodes.length < 2) return;
@@ -1570,7 +1665,7 @@ function CanvasInner() {
         const selTopics = getNodes().filter((n) => n.selected && n.type === 'canvasTopic');
         if (selTopics.length === 1) {
           e.preventDefault();
-          handleQuickSubtopic(selTopics[0].id);
+          handleOpenQuickConnectFromNode(selTopics[0].id);
           return;
         }
       }
@@ -2185,6 +2280,7 @@ function CanvasInner() {
   const handlePaneContextMenu = useCallback(
     (e: React.MouseEvent | MouseEvent) => {
       e.preventDefault();
+      if (suppressNextPaneContextRef.current) return;
       const now = Date.now();
       if (now - lastRightClickRef.current < 400) {
         const prev = viewportHistory.current.pop();
@@ -2195,6 +2291,166 @@ function CanvasInner() {
       }
     },
     [setViewport]
+  );
+
+  // Botão direito unificado: segurar e arrastar seleciona com Auto-Zoom; clicar em um elemento foca o zoom nele
+  const handleRightButtonPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 2) return;
+      if (
+        isExplorerMode ||
+        isDrawingMode ||
+        isOutlineMode ||
+        activeCardId !== null ||
+        inlineEditingCardId !== null ||
+        editingTextNodeId !== null ||
+        editingTopicNodeId !== null ||
+        editingEdgeLabelId !== null
+      ) {
+        return;
+      }
+
+      const targetEl = e.target as HTMLElement | null;
+      if (
+        targetEl?.closest(
+          '.react-flow__panel, button, input, textarea, select, [contenteditable="true"]'
+        )
+      ) {
+        return;
+      }
+
+      const container = containerRef.current;
+      if (!container) return;
+
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const clickedNodeEl = targetEl?.closest('.react-flow__node') as HTMLElement | null;
+      const clickedNodeId = clickedNodeEl?.getAttribute('data-id') ?? null;
+
+      let didDrag = false;
+      let latestClientX = startClientX;
+      let latestClientY = startClientY;
+
+      const onMove = (ev: PointerEvent) => {
+        latestClientX = ev.clientX;
+        latestClientY = ev.clientY;
+        const dist = Math.hypot(latestClientX - startClientX, latestClientY - startClientY);
+        if (dist > 6) {
+          didDrag = true;
+          const cRect = container.getBoundingClientRect();
+          const x1 = Math.max(0, Math.min(startClientX, latestClientX) - cRect.left);
+          const y1 = Math.max(0, Math.min(startClientY, latestClientY) - cRect.top);
+          const x2 = Math.min(cRect.width, Math.max(startClientX, latestClientX) - cRect.left);
+          const y2 = Math.min(cRect.height, Math.max(startClientY, latestClientY) - cRect.top);
+          setRightDragBox({
+            left: Math.round(x1),
+            top: Math.round(y1),
+            width: Math.max(1, Math.round(x2 - x1)),
+            height: Math.max(1, Math.round(y2 - y1)),
+          });
+        }
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        setRightDragBox(null);
+
+        if (didDrag) {
+          suppressNextPaneContextRef.current = true;
+          setTimeout(() => {
+            suppressNextPaneContextRef.current = false;
+          }, 120);
+
+          const flowA = screenToFlowPosition({
+            x: Math.min(startClientX, latestClientX),
+            y: Math.min(startClientY, latestClientY),
+          });
+          const flowB = screenToFlowPosition({
+            x: Math.max(startClientX, latestClientX),
+            y: Math.max(startClientY, latestClientY),
+          });
+
+          const allNodes = getNodes().filter(
+            (n) =>
+              !n.hidden &&
+              n.type !== 'panoramaSection' &&
+              n.type !== 'hierarchyFolder' &&
+              n.type !== 'hierarchySlide'
+          );
+
+          const hitAll = allNodes.filter((n) => {
+            const w =
+              n.measured?.width ?? (typeof n.style?.width === 'number' ? n.style.width : 320);
+            const h =
+              n.measured?.height ??
+              (typeof n.style?.height === 'number' && n.style.height > 0 ? n.style.height : 180);
+            const nx1 = n.position.x;
+            const ny1 = n.position.y;
+            const nx2 = nx1 + w;
+            const ny2 = ny1 + h;
+            return nx2 >= flowA.x && nx1 <= flowB.x && ny2 >= flowA.y && ny1 <= flowB.y;
+          });
+
+          const hitNonGroup = hitAll.filter((n) => n.type !== 'canvasGroup');
+          const finalHits = hitNonGroup.length > 0 ? hitNonGroup : hitAll;
+
+          if (finalHits.length > 0) {
+            const hitSet = new Set(finalHits.map((n) => n.id));
+            setNodes((nds) => nds.map((n) => ({ ...n, selected: hitSet.has(n.id) })));
+            saveViewport();
+            fitCanvasWithMargins({
+              nodeIds: finalHits.map((n) => n.id),
+              duration: 480,
+              focusBoost: true,
+            });
+          }
+          return;
+        }
+
+        if (clickedNodeId) {
+          const targetNode = getNodes().find(
+            (n) =>
+              n.id === clickedNodeId &&
+              n.type !== 'panoramaSection' &&
+              n.type !== 'hierarchyFolder' &&
+              n.type !== 'hierarchySlide'
+          );
+          if (targetNode) {
+            suppressNextPaneContextRef.current = true;
+            setTimeout(() => {
+              suppressNextPaneContextRef.current = false;
+            }, 120);
+            saveViewport();
+            fitCanvasWithMargins({
+              nodeIds: [targetNode.id],
+              duration: 480,
+              focusBoost: true,
+            });
+          }
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    },
+    [
+      isExplorerMode,
+      isDrawingMode,
+      isOutlineMode,
+      activeCardId,
+      inlineEditingCardId,
+      editingTextNodeId,
+      editingTopicNodeId,
+      editingEdgeLabelId,
+      screenToFlowPosition,
+      getNodes,
+      setNodes,
+      saveViewport,
+      fitCanvasWithMargins,
+    ]
   );
 
   const handleApplyLayout = async (direction: LayoutDirection) => {
@@ -2603,6 +2859,7 @@ const handleCreateQuickText = async (
         isDraggingImageFile ? 'ring-2 ring-inset ring-indigo-500' : ''
       } ${isPlacingText ? 'cursor-text' : ''}`}
       style={{ backgroundColor: canvasBgHex }}
+      onPointerDown={handleRightButtonPointerDown}
       onContextMenu={(e) => {
         const target = e.target as HTMLElement | null;
         const isTextInput =
@@ -2651,6 +2908,19 @@ const handleCreateQuickText = async (
       }}
     >
       {headerSlot && createPortal(headerToolbar, headerSlot)}
+
+      {/* Caixa visual de seleção ao segurar e arrastar com o botão direito */}
+      {rightDragBox && (
+        <div
+          style={{
+            left: rightDragBox.left,
+            top: rightDragBox.top,
+            width: rightDragBox.width,
+            height: rightDragBox.height,
+          }}
+          className="pointer-events-none absolute z-[125] rounded-xl border-2 border-indigo-400/90 bg-indigo-500/15 shadow-[0_0_24px_rgba(99,102,241,0.28)] backdrop-blur-[1px]"
+        />
+      )}
 
       <input
         ref={imageInputRef}
@@ -2847,6 +3117,28 @@ const handleCreateQuickText = async (
           className="!rounded-2xl !border !border-zinc-800/80 !shadow-xl backdrop-blur-md"
         />
 
+        {/* BARRA CONTEXTUAL 0: MULTI-SELEÇÃO EM LOTE (TÓPICOS, TEXTOS, CARDS, IMAGENS, GRUPOS OU CONEXÕES) */}
+        {showMultiSelectionToolbar && (
+          <Panel position="top-center" className="mt-3 !max-w-none">
+            <MultiSelectionToolbar
+              selectedCardNodes={selectedCardNodes}
+              selectedTopicNodes={selectedTopicNodes}
+              selectedTextNodes={selectedTextNodes}
+              selectedImageNodes={selectedImageNodes}
+              selectedGroupNodes={selectedGroupNodes}
+              selectedGroupableNodes={selectedGroupableNodes}
+              selectedEdges={selectedEdges}
+              onGroupSelected={handleGroupSelectedItems}
+              onAfterDelete={(message) =>
+                addToast({
+                  message,
+                  action: { label: 'Desfazer', onClick: () => handleUndo() },
+                })
+              }
+            />
+          </Panel>
+        )}
+
         {/* BARRA CONTEXTUAL 1: CARDS SELECIONADOS */}
         {showCardSelectionToolbar && (
           <Panel position="top-center" className="mt-3 !max-w-none">
@@ -2892,6 +3184,7 @@ const handleCreateQuickText = async (
                 <CalloutCustomizerPopover
                   value={resolveCardCallout(firstSelectedCard)}
                   theme={theme}
+                  inheritedFontFamily={firstSelectedCard.typography?.fontFamily}
                   onChange={(next) =>
                     updateCardMeta(firstSelectedCard.id, {
                       notes: next.text ?? '',
@@ -3759,6 +4052,7 @@ const handleCreateQuickText = async (
               <CalloutCustomizerPopover
                 value={activeTextRecord.callout ?? { text: '', visible: true }}
                 theme={theme}
+                inheritedFontFamily={activeTextRecord.typography?.fontFamily}
                 onChange={(next) => updateCanvasNode(activeTextRecord.id, { callout: next })}
               />
 
@@ -3960,11 +4254,11 @@ const handleCreateQuickText = async (
 
               <button
                 type="button"
-                onClick={() => handleQuickSubtopic(activeTopicRecord.id)}
+                onClick={() => handleOpenQuickConnectFromNode(activeTopicRecord.id)}
                 className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-indigo-500"
-                title="Criar subtópico conectado (Tab)"
+                title="Adicionar item conectado (Card, Tópico, Texto, Imagem ou Elemento — atalho Tab)"
               >
-                <GitBranch className="h-3.5 w-3.5" /> + Subtópico
+                <GitBranch className="h-3.5 w-3.5" /> + Conectar
               </button>
 
               {activeTopicRecord.topicConfig?.shape === 'diamond' && (

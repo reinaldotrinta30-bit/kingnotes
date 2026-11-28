@@ -42,6 +42,7 @@ export interface TextTypographyConfig {
   fontFamily?: StudyFontId;
   textEffect?: TextEffectId;
   effectColor?: string;
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
 }
 
 export interface CardTitleStyle {
@@ -56,7 +57,7 @@ export interface CardTitleStyle {
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
-  textTransform?: 'none' | 'uppercase' | 'capitalize';
+  textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
   letterSpacing?: number; // em (ex: -0.02 a 0.20)
   underlineColor?: string;
   underlineStyle?: 'solid' | 'brush' | 'wavy' | 'double' | 'dashed';

@@ -173,6 +173,17 @@ export function SmartFloatingPopover({
       const target = e.target as Node;
       if (popoverRef.current?.contains(target)) return;
       if (anchorRef.current?.contains(target)) return;
+      const clickedPopover = (target as HTMLElement | null)?.closest?.('[data-kc-popover="true"]');
+      if (
+        clickedPopover &&
+        popoverRef.current &&
+        Boolean(
+          popoverRef.current.compareDocumentPosition(clickedPopover) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      ) {
+        return;
+      }
       onClose();
     };
     const handleKey = (e: KeyboardEvent) => {
@@ -194,6 +205,7 @@ export function SmartFloatingPopover({
   return createPortal(
     <div
       ref={popoverRef}
+      data-kc-popover="true"
       style={{
         position: 'fixed',
         top: pos.top,

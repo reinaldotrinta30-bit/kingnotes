@@ -75,6 +75,7 @@ export function buildTypographyCssVars(
     ['--kc-p-spacing' as string]: `${resolved.paragraphSpacing}px`,
     ...(customStudyFont ? { ['--kc-font-family' as string]: customStudyFont } : {}),
     ['--kc-fx-color' as string]: resolved.effectColor,
+    ['--kc-text-transform' as string]: resolved.textTransform,
   };
 }
 

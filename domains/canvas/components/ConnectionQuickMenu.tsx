@@ -69,10 +69,12 @@ export function ConnectionQuickMenu({
 
   useEffect(() => {
     if (!isOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        onClose();
+    const handleOutside = (e: Event) => {
+      const target = e.target as Node | null;
+      if (menuRef.current && target && menuRef.current.contains(target)) {
+        return;
       }
+      onClose();
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -80,14 +82,17 @@ export function ConnectionQuickMenu({
         onClose();
       }
     };
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handleOutside);
-    }, 30);
-    window.addEventListener('keydown', handleKey);
+    // Usa fase de captura (true) para interceptar cliques no Canvas mesmo antes do React Flow
+    const raf = requestAnimationFrame(() => {
+      window.addEventListener('pointerdown', handleOutside, true);
+      window.addEventListener('mousedown', handleOutside, true);
+    });
+    window.addEventListener('keydown', handleKey, true);
     return () => {
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleOutside);
-      window.removeEventListener('keydown', handleKey);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointerdown', handleOutside, true);
+      window.removeEventListener('mousedown', handleOutside, true);
+      window.removeEventListener('keydown', handleKey, true);
     };
   }, [isOpen, onClose]);
 

@@ -45,6 +45,13 @@ import {
 import { CardTitleStyle, FullKnowledgeCard } from '@/domains/knowledge/types';
 import { hexToRgbaString } from '../utils/contrast';
 import { SmartFloatingPopover } from './SmartFloatingPopover';
+import { ColorPickerPopover } from './ColorPickerPopover';
+import { TextCasePicker } from './TextCasePicker';
+import {
+  TextCaseMode,
+  transformInputElementCase,
+  transformTipTapSelectionCase,
+} from '../utils/textCase';
 import { DEFAULT_CARD_TYPOGRAPHY, resolveCardCallout, resolveCardTitleStyle } from '@/domains/knowledge/utils/defaults';
 import { getKnowledgeRepository } from '@/infrastructure/persistence/repositoryFactory';
 import { useKnowledgeStore } from '@/domains/knowledge/store/useKnowledgeStore';
@@ -121,8 +128,7 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
   const [linkQuery, setLinkQuery] = useState('');
   const [newTag, setNewTag] = useState('');
 
-  const highlightBtnRef = useRef<HTMLButtonElement>(null);
-  const colorBtnRef = useRef<HTMLButtonElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const linkBtnRef = useRef<HTMLButtonElement>(null);
 
   const fullCardRef = useRef<FullKnowledgeCard | null>(null);
@@ -447,125 +453,78 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
             onTitleStyleReset={() => updateCardMeta(cardId, { titleStyle: undefined })}
           />
 
-          {/* Marca-texto */}
-          <div className="relative">
-            <button
-              ref={highlightBtnRef}
-              type="button"
-              onClick={() => setOpenPopover(openPopover === 'highlight' ? null : 'highlight')}
-              className={`rounded-lg p-1.5 ${
-                (isEditingTitle ? Boolean(titleStyle.highlightColor) : editor.isActive('highlight'))
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'text-amber-300 hover:bg-zinc-800'
-              }`}
-              title="Marca-texto"
-            >
-              <Highlighter className="h-3.5 w-3.5" />
-            </button>
-            <SmartFloatingPopover
-              open={openPopover === 'highlight'}
-              anchorRef={highlightBtnRef}
-              onClose={() => setOpenPopover(null)}
-              estimatedHeight={48}
-              className="flex items-center gap-1 rounded-xl border border-zinc-800 bg-[#161920]/98 p-1.5 shadow-2xl backdrop-blur-xl"
-            >
-              {QUICK_HIGHLIGHTS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => {
-                    if (isEditingTitle) {
-                      patchTitleStyle({ highlightColor: hexToRgbaString(hex, 0.36) });
-                    } else {
-                      editor.chain().focus().toggleHighlight({ color: hex }).run();
-                    }
-                    setOpenPopover(null);
-                  }}
-                  className="h-4 w-4 rounded border border-zinc-700 hover:scale-125"
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  if (isEditingTitle) {
-                    patchTitleStyle({ highlightColor: undefined });
-                  } else {
-                    editor.chain().focus().unsetHighlight().run();
-                  }
-                  setOpenPopover(null);
-                }}
-                className="rounded bg-zinc-800 px-1 text-[10px] text-zinc-300"
-              >
-                ✕
-              </button>
-            </SmartFloatingPopover>
-          </div>
+          {/* Alterar MAIÚSCULAS / minúsculas (atua na seleção ou no campo inteiro) */}
+          <TextCasePicker
+            onSelect={(mode: TextCaseMode) => {
+              if (isEditingTitle) {
+                const res = transformInputElementCase(titleInputRef.current, meta.title, mode);
+                updateCardMeta(cardId, { title: res.nextValue });
+                requestAnimationFrame(() => {
+                  titleInputRef.current?.focus();
+                  titleInputRef.current?.setSelectionRange(res.selStart, res.selEnd);
+                });
+              } else {
+                transformTipTapSelectionCase(editor, mode);
+              }
+            }}
+          />
 
-          {/* Cor do texto */}
-          <div className="relative">
-            <button
-              ref={colorBtnRef}
-              type="button"
-              onClick={() => setOpenPopover(openPopover === 'color' ? null : 'color')}
-              className={`rounded-lg p-1.5 ${
-                isEditingTitle && titleStyle.color
-                  ? 'bg-indigo-600/25 text-indigo-200'
-                  : 'text-zinc-300 hover:bg-zinc-800'
-              }`}
-              title="Cor do texto"
-            >
-              <Palette className="h-3.5 w-3.5" />
-            </button>
-            <SmartFloatingPopover
-              open={openPopover === 'color'}
-              anchorRef={colorBtnRef}
-              onClose={() => setOpenPopover(null)}
-              estimatedHeight={48}
-              className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#161920]/98 p-1.5 shadow-2xl backdrop-blur-xl"
-            >
-              {QUICK_TEXT_COLORS.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  onClick={() => {
-                    if (isEditingTitle) {
-                      patchTitleStyle({ color: hex });
-                    } else {
-                      editor.chain().focus().setColor(hex).run();
-                    }
-                    setOpenPopover(null);
-                  }}
-                  className="h-4 w-4 rounded-full border border-zinc-700 hover:scale-125"
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-              <input
-                type="color"
-                value={titleStyle.color || '#ffffff'}
-                onChange={(e) => {
-                  if (isEditingTitle) patchTitleStyle({ color: e.target.value });
-                  else editor.chain().focus().setColor(e.target.value).run();
-                }}
-                className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-                title="Cor personalizada"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (isEditingTitle) {
-                    patchTitleStyle({ color: undefined });
-                  } else {
-                    editor.chain().focus().unsetColor().run();
-                  }
-                  setOpenPopover(null);
-                }}
-                className="rounded bg-zinc-800 px-1 text-[10px] text-zinc-300"
-              >
-                ✕
-              </button>
-            </SmartFloatingPopover>
-          </div>
+          {/* Marca-texto com Mapa RGB + Recentes */}
+          <ColorPickerPopover
+            compact
+            swatchShape="square"
+            title="Marca-texto"
+            allowClear
+            clearLabel="Sem marca"
+            value={
+              isEditingTitle
+                ? titleStyle.highlightColor
+                : ((editor.getAttributes('highlight')?.color as string | undefined) ?? '')
+            }
+            active={
+              isEditingTitle ? Boolean(titleStyle.highlightColor) : editor.isActive('highlight')
+            }
+            icon={<Highlighter className="h-3.5 w-3.5 text-amber-300" />}
+            presets={QUICK_HIGHLIGHTS.map((hex) => ({ value: hex }))}
+            onChange={(next) => {
+              if (isEditingTitle) {
+                patchTitleStyle({
+                  highlightColor: next ? hexToRgbaString(next, 0.36) : undefined,
+                });
+              } else if (next) {
+                editor.chain().focus().setHighlight({ color: next }).run();
+              } else {
+                editor.chain().focus().unsetHighlight().run();
+              }
+            }}
+          />
+
+          {/* Cor do texto com Mapa RGB + Recentes */}
+          <ColorPickerPopover
+            compact
+            title="Cor do texto"
+            allowClear
+            clearLabel="Padrão"
+            value={
+              isEditingTitle
+                ? titleStyle.color
+                : ((editor.getAttributes('textStyle')?.color as string | undefined) ?? '')
+            }
+            active={Boolean(
+              isEditingTitle ? titleStyle.color : editor.getAttributes('textStyle')?.color
+            )}
+            icon={<Palette className="h-3.5 w-3.5 text-sky-300" />}
+            presets={QUICK_TEXT_COLORS.map((hex) => ({ value: hex }))}
+            onChange={(next) => {
+              if (isEditingTitle) {
+                patchTitleStyle({ color: next || undefined });
+              } else if (next) {
+                editor.chain().focus().setColor(next).run();
+              } else {
+                editor.chain().focus().unsetColor().run();
+              }
+            }}
+          />
 
           {/* Fita de Ocultação */}
           <button
@@ -676,6 +635,7 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
       {/* TÍTULO EDITÁVEL INLINE */}
       <div style={titleProps.wrapperStyle} className={`mb-1.5 w-full ${titleProps.wrapperClassName}`}>
         <input
+          ref={titleInputRef}
           value={meta.title}
           onFocus={() => setActiveField('title')}
           onChange={(e) => updateCardMeta(cardId, { title: e.target.value })}

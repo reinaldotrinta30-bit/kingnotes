@@ -107,6 +107,7 @@ import {
 } from '../utils/styleInheritance';
 import { TypographyPopover } from './TypographyPopover';
 import { StudyUnderlinePicker } from './StudyUnderlinePicker';
+import { ColorPickerPopover } from './ColorPickerPopover';
 import { CalloutCustomizerPopover } from './CalloutCustomizerPopover';
 import {
   DEFAULT_CARD_TYPOGRAPHY,
@@ -121,6 +122,12 @@ import {
 import { EditableEdge } from './EditableEdge';
 import { StickerLibraryPanel } from './StickerLibraryPanel';
 import { ConnectionQuickItemType, ConnectionQuickMenu } from './ConnectionQuickMenu';
+import {
+  computeSmartGuides,
+  SmartGuidesLockState,
+  SmartGuidesResult,
+} from '../utils/smartGuides';
+import { SmartGuidesOverlay } from './SmartGuidesOverlay';
 import { MultiSelectionToolbar } from './MultiSelectionToolbar';
 import { OutlineEditorView } from './OutlineEditorView';
 import { DrawingLayer } from './DrawingLayer';
@@ -280,6 +287,36 @@ function CanvasInner() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [snapGuides, setSnapGuides] = useState<SmartGuidesResult | null>(null);
+  const altKeyPressedRef = useRef(false);
+  const snapLockRef = useRef<SmartGuidesLockState>({ x: null, y: null });
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') altKeyPressedRef.current = true;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') {
+        altKeyPressedRef.current = false;
+        snapLockRef.current = { x: null, y: null };
+        setSnapGuides(null);
+      }
+    };
+    const onBlur = () => {
+      altKeyPressedRef.current = false;
+      snapLockRef.current = { x: null, y: null };
+      setSnapGuides(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
 
   const [isOutlineMode, setIsOutlineMode] = useState(false);
   const [outlineDraft, setOutlineDraft] = useState('');
@@ -482,7 +519,112 @@ function CanvasInner() {
     [pushHistorySnapshot, createSubtopic, setEditingTopicNodeId]
   );
 
-  // Abre o mini-modal dinâmico de escolha (Card, Tópico, Texto, Imagem, Elementos) a partir do "+" ou Tab
+  // Atalho Tab: cria imediatamente um novo item conectado do MESMO tipo herdando as características do item de origem
+  const handleQuickSameTypeConnected = useCallback(
+    async (sourceId: string) => {
+      const store = useKnowledgeStore.getState();
+      const srcNode = store.canvasNodes.find((n) => n.id === sourceId);
+      const rfNode = getNodes().find((n) => n.id === sourceId);
+      if (!srcNode) return;
+
+      const existingOutgoingCount = store.canvasEdges.filter(
+        (e) => e.sourceNodeId === sourceId
+      ).length;
+
+      const baseX = rfNode?.position.x ?? srcNode.x;
+      const baseY = rfNode?.position.y ?? srcNode.y;
+      const baseW =
+        rfNode?.measured?.width ??
+        (typeof rfNode?.style?.width === 'number' ? rfNode.style.width : srcNode.width || 240);
+      const baseH =
+        rfNode?.measured?.height ??
+        (typeof rfNode?.style?.height === 'number' && rfNode.style.height > 0
+          ? rfNode.style.height
+          : srcNode.height || 96);
+
+      const flowPos = {
+        x: Math.round(baseX + baseW + 110),
+        y: Math.round(
+          baseY + baseH / 2 + existingOutgoingCount * 96 - (existingOutgoingCount > 0 ? 32 : 0)
+        ),
+      };
+
+      const inherited = extractInheritedStyle(srcNode, store.cardsById);
+
+      beginHistoryBatch();
+      try {
+        if (srcNode.nodeType === 'knowledgeCard') {
+          const drop = resolveConnectedDropLayout('s-right', flowPos, 320, 96);
+          const cardStyle = buildInheritedCardStyle(inherited);
+          const newCardId = await createCardOnCanvas({
+            x: drop.x,
+            y: drop.y,
+            title: 'Novo Card',
+            ...cardStyle,
+          });
+          const createdNode = useKnowledgeStore
+            .getState()
+            .canvasNodes.find((n) => n.cardId === newCardId);
+          if (createdNode) {
+            await connectEdgeFromSource(sourceId, 's-right', createdNode.id, drop.targetHandle);
+          }
+          setInlineEditingCardId(newCardId);
+          return;
+        }
+
+        if (srcNode.nodeType === 'topic') {
+          const drop = resolveConnectedDropLayout('s-right', flowPos, 210, 74);
+          const topicStyle = buildInheritedTopicStyle(inherited, globalColor);
+          const topicId = await createCanvasTopic({
+            x: drop.x,
+            y: drop.y,
+            label: 'Novo Tópico',
+            shape: topicStyle.shape,
+            color: topicStyle.color,
+            initialStyle: topicStyle.initialStyle,
+          });
+          if (topicId) {
+            await connectEdgeFromSource(sourceId, 's-right', topicId, drop.targetHandle);
+            setEditingTopicNodeId(topicId);
+          }
+          return;
+        }
+
+        if (srcNode.nodeType === 'text') {
+          const drop = resolveConnectedDropLayout('s-right', flowPos, 260, 72);
+          const textStyle = buildInheritedTextStyle(inherited);
+          const textId = await createCanvasText({
+            x: drop.x,
+            y: drop.y,
+            preset: 'plain',
+            initialStyle: textStyle,
+          });
+          if (textId) {
+            await connectEdgeFromSource(sourceId, 's-right', textId, drop.targetHandle);
+            setEditingTextNodeId(textId);
+          }
+        }
+      } finally {
+        endHistoryBatch();
+      }
+    },
+    [
+      getNodes,
+      beginHistoryBatch,
+      endHistoryBatch,
+      resolveConnectedDropLayout,
+      connectEdgeFromSource,
+      createCardOnCanvas,
+      createCanvasTopic,
+      createCanvasText,
+      globalColor,
+      setInlineEditingCardId,
+      setEditingTopicNodeId,
+      setEditingTextNodeId,
+    ]
+  );
+
+  // Abre o mini-modal dinâmico de escolha (Card, Tópico, Texto, Imagem, Elementos) a partir do "+" ou Ctrl+Tab / Shift+Tab
   const handleOpenQuickConnectFromNode = useCallback(
     (sourceId: string, anchorScreen?: { screenX: number; screenY: number }) => {
       const store = useKnowledgeStore.getState();
@@ -963,6 +1105,8 @@ function CanvasInner() {
         if (cn.nodeType === 'text') {
           if (!matchesHierarchyContext(cn, selectedHierarchyId, hierarchy)) continue;
           const isEditingThis = editingTextNodeId === cn.id;
+          const isAutoText =
+            (cn.sizingMode ?? (cn.height && cn.height > 0 ? 'custom' : 'auto')) === 'auto';
           next.push({
             className: isAnyInlineEditing && !isEditingThis ? 'kc-edit-dimmed' : undefined,
             id: cn.id,
@@ -971,7 +1115,11 @@ function CanvasInner() {
             zIndex: isEditingThis ? 100 : 10,
             selected: prev?.selected ?? false,
             hidden: prev?.hidden ?? false,
-            style: { width: cn.width || 280 },
+            style: isEditingThis
+              ? { width: Math.max(220, cn.width || 280) }
+              : isAutoText
+              ? { width: 'fit-content', minWidth: 96, maxWidth: Math.max(360, cn.width || 360) }
+              : { width: cn.width || 280 },
             data: { node: cn },
           });
           continue;
@@ -980,6 +1128,9 @@ function CanvasInner() {
         if (cn.nodeType === 'topic') {
           if (!matchesHierarchyContext(cn, selectedHierarchyId, hierarchy)) continue;
           const isEditingThis = editingTopicNodeId === cn.id;
+          const tShape = cn.topicConfig?.shape ?? 'rounded';
+          const isAspectShape = tShape === 'square' || tShape === 'circle';
+          const isAutoTopic = (cn.sizingMode ?? 'auto') === 'auto' && !isAspectShape;
           next.push({
             id: cn.id,
             type: 'canvasTopic',
@@ -988,7 +1139,13 @@ function CanvasInner() {
             className: isAnyInlineEditing && !isEditingThis ? 'kc-edit-dimmed' : undefined,
             selected: prev?.selected ?? false,
             hidden: prev?.hidden ?? false,
-            style: { width: cn.width || 210, height: cn.height || 74 },
+            style: isAutoTopic
+              ? {
+                  width: 'fit-content',
+                  minWidth: isEditingThis ? 150 : 88,
+                  maxWidth: 420,
+                }
+              : { width: cn.width || 210, height: cn.height || 74 },
             data: {
               node: cn,
               onQuickSubtopic: handleQuickSubtopic,
@@ -1259,6 +1416,8 @@ function CanvasInner() {
   useEffect(() => {
     preEditViewportRef.current = null;
     manualMoveDuringEditRef.current = false;
+    snapLockRef.current = { x: null, y: null };
+    setSnapGuides(null);
     setConnectMenu(null);
     pendingMediaConnectionRef.current = null;
     setIsPlacingText(false);
@@ -1599,6 +1758,89 @@ function CanvasInner() {
     addToast({ message: `${selectedGroupableNodes.length} itens agrupados em uma seção`, variant: 'success' });
   };
 
+  // Tab = cria novo item conectado com as mesmas características (selecionado ou editando por dentro)
+  // Ctrl+Tab ou Shift+Tab = abre mini-modal perguntando qual o tipo do novo item
+  useEffect(() => {
+    const handleTabCreate = async (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      if (isOutlineMode || activeCardId !== null || isLocked || isExplorerMode) return;
+
+      const target = e.target as HTMLElement | null;
+      // Não interfere em tabelas TipTap nem em modais/inputs fora do Canvas
+      if (target?.closest('td, th')) return;
+      const isInsideCanvas = Boolean(
+        !target || target === document.body || containerRef.current?.contains(target)
+      );
+      if (!isInsideCanvas) return;
+
+      const askType = e.ctrlKey || e.metaKey || e.shiftKey;
+
+      // Caso 1: usuário está editando dentro de um Card, Texto ou Tópico
+      if (activeEditTargetNodeId) {
+        e.preventDefault();
+        e.stopPropagation();
+        const sourceId = activeEditTargetNodeId;
+        setInlineEditingCardId(null);
+        setEditingTextNodeId(null);
+        setEditingTopicNodeId(null);
+
+        setTimeout(() => {
+          if (askType) handleOpenQuickConnectFromNode(sourceId);
+          else handleQuickSameTypeConnected(sourceId);
+        }, 45);
+        return;
+      }
+
+      // Caso 2: 1 elemento selecionado no Canvas
+      const isTypingElsewhere = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+      if (isTypingElsewhere) return;
+
+      const selectedNodes = getNodes().filter(
+        (n) =>
+          n.selected &&
+          n.type !== 'panoramaSection' &&
+          n.type !== 'hierarchyFolder' &&
+          n.type !== 'hierarchySlide'
+      );
+      if (selectedNodes.length !== 1) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      const targetNode = selectedNodes[0];
+
+      if (
+        askType ||
+        targetNode.type === 'canvasImage' ||
+        targetNode.type === 'canvasGroup'
+      ) {
+        handleOpenQuickConnectFromNode(targetNode.id);
+      } else {
+        await handleQuickSameTypeConnected(targetNode.id);
+      }
+    };
+
+    window.addEventListener('keydown', handleTabCreate, true);
+    return () => window.removeEventListener('keydown', handleTabCreate, true);
+  }, [
+    isOutlineMode,
+    activeCardId,
+    isLocked,
+    isExplorerMode,
+    activeEditTargetNodeId,
+    getNodes,
+    setInlineEditingCardId,
+    setEditingTextNodeId,
+    setEditingTopicNodeId,
+    handleOpenQuickConnectFromNode,
+    handleQuickSameTypeConnected,
+  ]);
+
   useEffect(() => {
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (isOutlineMode || activeCardId !== null || isLocked) {
@@ -1659,15 +1901,6 @@ function CanvasInner() {
         e.preventDefault();
         setIsPlacingText((v) => !v);
         return;
-      }
-
-      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const selTopics = getNodes().filter((n) => n.selected && n.type === 'canvasTopic');
-        if (selTopics.length === 1) {
-          e.preventDefault();
-          handleOpenQuickConnectFromNode(selTopics[0].id);
-          return;
-        }
       }
 
       const cmdOrCtrl = e.metaKey || e.ctrlKey;
@@ -1800,6 +2033,8 @@ function CanvasInner() {
   const startMultiDrag = useCallback(
     (anchorNode: Node | undefined, draggedNodes?: Node[]) => {
       if (!anchorNode) return;
+      snapLockRef.current = { x: null, y: null };
+      setSnapGuides(null);
       pushHistorySnapshot();
 
       const allFlowNodes = getNodes();
@@ -1898,23 +2133,67 @@ function CanvasInner() {
       if (!drag) return;
 
       const currentNodes = getNodes();
-      const anchor =
-        draggedNodes?.find((n) => n.id === drag.anchorNodeId) ??
-        (fallbackAnchor?.id === drag.anchorNodeId ? fallbackAnchor : undefined) ??
-        currentNodes.find((n) => n.id === drag.anchorNodeId);
+      const liveNodeMap = new Map(currentNodes.map((n) => [n.id, n]));
+      if (draggedNodes) {
+        for (const dn of draggedNodes) liveNodeMap.set(dn.id, dn);
+      }
+      if (fallbackAnchor) liveNodeMap.set(fallbackAnchor.id, fallbackAnchor);
 
+      const anchor = liveNodeMap.get(drag.anchorNodeId);
       if (!anchor) return;
 
-      const dx = Math.round(anchor.position.x - drag.anchorStartX);
-      const dy = Math.round(anchor.position.y - drag.anchorStartY);
+      const rawDx = anchor.position.x - drag.anchorStartX;
+      const rawDy = anchor.position.y - drag.anchorStartY;
 
-      if (drag.extraGroupChildren.length > 0) {
+      let snapDx = 0;
+      let snapDy = 0;
+
+      if (!altKeyPressedRef.current) {
+        snapLockRef.current = { x: null, y: null };
+        setSnapGuides(null);
+      } else {
+        const draggingPositions = new Map<string, { x: number; y: number }>();
+        for (const id of drag.rfMovingIds) {
+          const n = liveNodeMap.get(id);
+          if (n) draggingPositions.set(id, { x: n.position.x, y: n.position.y });
+        }
+
+        const guides = computeSmartGuides({
+          allNodes: currentNodes,
+          draggingPositions,
+          zoom: getViewport().zoom,
+          previousLock: snapLockRef.current,
+        });
+
+        snapLockRef.current = guides.nextLock;
+        const hasGuides = guides.alignments.length > 0 || guides.spacings.length > 0;
+        setSnapGuides(hasGuides ? guides : null);
+        snapDx = guides.snapDx;
+        snapDy = guides.snapDy;
+      }
+
+      const dx = Math.round(rawDx + snapDx);
+      const dy = Math.round(rawDy + snapDy);
+
+      if (snapDx !== 0 || snapDy !== 0 || drag.extraGroupChildren.length > 0) {
         const childMap = new Map(drag.extraGroupChildren.map((c) => [c.id, c]));
         setNodes((nds) =>
           nds.map((n) => {
             const c = childMap.get(n.id);
-            if (!c) return n;
-            return { ...n, position: { x: c.startX + dx, y: c.startY + dy } };
+            if (c) {
+              return { ...n, position: { x: c.startX + dx, y: c.startY + dy } };
+            }
+            if ((snapDx !== 0 || snapDy !== 0) && drag.rfMovingIds.has(n.id)) {
+              const rawNode = liveNodeMap.get(n.id) ?? n;
+              return {
+                ...n,
+                position: {
+                  x: rawNode.position.x + snapDx,
+                  y: rawNode.position.y + snapDy,
+                },
+              };
+            }
+            return n;
           })
         );
       }
@@ -1927,11 +2206,20 @@ function CanvasInner() {
         drag.internalEdgesWithWaypoints.map((item) => [item.id, item.origWaypoints])
       );
 
-      const liveNodeMap = new Map(currentNodes.map((n) => [n.id, n]));
-      if (draggedNodes) {
-        for (const dn of draggedNodes) liveNodeMap.set(dn.id, dn);
+      if (snapDx !== 0 || snapDy !== 0) {
+        for (const id of drag.rfMovingIds) {
+          const existing = liveNodeMap.get(id);
+          if (existing) {
+            liveNodeMap.set(id, {
+              ...existing,
+              position: {
+                x: existing.position.x + snapDx,
+                y: existing.position.y + snapDy,
+              },
+            });
+          }
+        }
       }
-      if (fallbackAnchor) liveNodeMap.set(fallbackAnchor.id, fallbackAnchor);
       for (const c of drag.extraGroupChildren) {
         const existing = liveNodeMap.get(c.id);
         if (existing) {
@@ -1966,11 +2254,14 @@ function CanvasInner() {
         })
       );
     },
-    [getNodes, setNodes, setEdges]
+    [getNodes, getViewport, setNodes, setEdges]
   );
 
   const finishMultiDrag = useCallback(
     async (fallbackAnchor?: Node, draggedNodes?: Node[]) => {
+      const activeLock = snapLockRef.current;
+      snapLockRef.current = { x: null, y: null };
+      setSnapGuides(null);
       const drag = multiDragRef.current;
       multiDragRef.current = null;
 
@@ -1994,9 +2285,27 @@ function CanvasInner() {
         return;
       }
 
+      let finalSnapDx = 0;
+      let finalSnapDy = 0;
+      if (altKeyPressedRef.current) {
+        const draggingPositions = new Map<string, { x: number; y: number }>();
+        for (const id of drag.rfMovingIds) {
+          const n = latestMap.get(id);
+          if (n) draggingPositions.set(id, { x: n.position.x, y: n.position.y });
+        }
+        const finalGuides = computeSmartGuides({
+          allNodes: latestNodes,
+          draggingPositions,
+          zoom: getViewport().zoom,
+          previousLock: activeLock,
+        });
+        finalSnapDx = finalGuides.snapDx;
+        finalSnapDy = finalGuides.snapDy;
+      }
+
       const anchor = latestMap.get(drag.anchorNodeId);
-      const dx = anchor ? Math.round(anchor.position.x - drag.anchorStartX) : 0;
-      const dy = anchor ? Math.round(anchor.position.y - drag.anchorStartY) : 0;
+      const dx = anchor ? Math.round(anchor.position.x - drag.anchorStartX + finalSnapDx) : 0;
+      const dy = anchor ? Math.round(anchor.position.y - drag.anchorStartY + finalSnapDy) : 0;
 
       const extraMap = new Map(drag.extraGroupChildren.map((c) => [c.id, c]));
       const positionUpdates: Array<{ id: string; x: number; y: number }> = [];
@@ -2012,13 +2321,22 @@ function CanvasInner() {
         } else {
           const node = latestMap.get(id);
           if (node) {
-            positionUpdates.push({
-              id,
-              x: Math.round(node.position.x),
-              y: Math.round(node.position.y),
-            });
+            const finalX = Math.round(node.position.x + finalSnapDx);
+            const finalY = Math.round(node.position.y + finalSnapDy);
+            positionUpdates.push({ id, x: finalX, y: finalY });
+            latestMap.set(id, { ...node, position: { x: finalX, y: finalY } });
           }
         }
+      }
+
+      if (finalSnapDx !== 0 || finalSnapDy !== 0) {
+        const posMap = new Map(positionUpdates.map((p) => [p.id, p]));
+        setNodes((nds) =>
+          nds.map((n) => {
+            const p = posMap.get(n.id);
+            return p ? { ...n, position: { x: p.x, y: p.y } } : n;
+          })
+        );
       }
 
       beginHistoryBatch();
@@ -2061,7 +2379,7 @@ function CanvasInner() {
         endHistoryBatch();
       }
     },
-    [getNodes, persistNodePositions, updateCanvasEdge, beginHistoryBatch, endHistoryBatch]
+    [getNodes, getViewport, setNodes, persistNodePositions, updateCanvasEdge, beginHistoryBatch, endHistoryBatch]
   );
 
   const onNodeDragStart = useCallback(
@@ -3117,6 +3435,8 @@ const handleCreateQuickText = async (
           className="!rounded-2xl !border !border-zinc-800/80 !shadow-xl backdrop-blur-md"
         />
 
+        <SmartGuidesOverlay guides={snapGuides} />
+
         {/* BARRA CONTEXTUAL 0: MULTI-SELEÇÃO EM LOTE (TÓPICOS, TEXTOS, CARDS, IMAGENS, GRUPOS OU CONEXÕES) */}
         {showMultiSelectionToolbar && (
           <Panel position="top-center" className="mt-3 !max-w-none">
@@ -3387,37 +3707,24 @@ const handleCreateQuickText = async (
 
               <div className="h-4 w-px bg-zinc-800" />
 
-              <div className="flex items-center gap-1">
-                <span className="mr-1 text-[10px] font-semibold uppercase text-zinc-500">Borda</span>
-                {GROUP_PALETTE.map((hex) => (
-                  <button
-                    key={`gb-${hex}`}
-                    onClick={() => updateCanvasNode(activeGroupRecord.id, { color: hex })}
-                    className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                      (activeGroupRecord.color ?? '#6366f1') === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-              </div>
+              <ColorPickerPopover
+                compact
+                title="Cor da borda do grupo"
+                label="Borda"
+                value={activeGroupRecord.color ?? '#6366f1'}
+                presets={GROUP_PALETTE.map((hex) => ({ value: hex }))}
+                onChange={(hex) => updateCanvasNode(activeGroupRecord.id, { color: hex })}
+              />
 
-              <div className="h-4 w-px bg-zinc-800" />
-
-              <div className="flex items-center gap-1">
-                <span className="mr-1 text-[10px] font-semibold uppercase text-zinc-500">Fundo</span>
-                {GROUP_PALETTE.map((hex) => (
-                  <button
-                    key={`gf-${hex}`}
-                    onClick={() => updateCanvasNode(activeGroupRecord.id, { bgColor: hex })}
-                    className={`h-4 w-4 rounded border transition hover:scale-125 ${
-                      (activeGroupRecord.bgColor ?? activeGroupRecord.color ?? '#6366f1') === hex
-                        ? 'scale-110 border-white'
-                        : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-              </div>
+              <ColorPickerPopover
+                compact
+                swatchShape="square"
+                title="Cor de fundo do grupo"
+                label="Fundo"
+                value={activeGroupRecord.bgColor ?? activeGroupRecord.color ?? '#6366f1'}
+                presets={GROUP_PALETTE.map((hex) => ({ value: hex }))}
+                onChange={(hex) => updateCanvasNode(activeGroupRecord.id, { bgColor: hex })}
+              />
 
               <div className="h-4 w-px bg-zinc-800" />
 
@@ -3683,32 +3990,26 @@ const handleCreateQuickText = async (
 
               <div className="h-4 w-px bg-zinc-800" />
 
-              <div className="flex items-center gap-1">
-                {GROUP_PALETTE.map((hex) => (
-                  <button
-                    key={`ib-${hex}`}
-                    onClick={() => updateCanvasNode(activeImageRecord.id, { color: hex, borderStyle: 'solid' })}
-                    className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                      activeImageRecord.color === hex && activeImageRecord.borderStyle !== 'none'
-                        ? 'scale-110 border-white'
-                        : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                    title="Cor da moldura"
-                  />
-                ))}
-                <button
-                  onClick={() =>
-                    updateCanvasNode(activeImageRecord.id, {
-                      borderStyle: activeImageRecord.borderStyle === 'none' ? 'solid' : 'none',
-                    })
-                  }
-                  className="ml-0.5 rounded-lg border border-zinc-800 bg-[#0F1115] px-1.5 py-0.5 text-[10px] text-zinc-300 hover:border-indigo-500"
-                  title="Mostrar ou ocultar moldura"
-                >
-                  {activeImageRecord.borderStyle === 'none' ? '+Borda' : 'Sem borda'}
-                </button>
-              </div>
+              <ColorPickerPopover
+                compact
+                title="Cor da moldura da imagem"
+                label="Borda"
+                allowClear
+                clearLabel="Sem borda"
+                value={
+                  activeImageRecord.borderStyle === 'none'
+                    ? ''
+                    : activeImageRecord.color ?? '#3f3f46'
+                }
+                active={activeImageRecord.borderStyle !== 'none'}
+                presets={GROUP_PALETTE.map((hex) => ({ value: hex }))}
+                onChange={(hex) =>
+                  updateCanvasNode(
+                    activeImageRecord.id,
+                    hex ? { color: hex, borderStyle: 'solid' } : { borderStyle: 'none' }
+                  )
+                }
+              />
 
               <button
                 onClick={() => {
@@ -4087,57 +4388,58 @@ const handleCreateQuickText = async (
 
               <div className="h-4 w-px bg-zinc-800" />
 
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] font-semibold uppercase text-zinc-500">Cor</span>
-                {['', '#f4f4f5', '#18181b', '#818cf8', '#38bdf8', '#34d399', '#fbbf24', '#fb7185'].map(
-                  (hex) => (
-                    <button
-                      key={`tc-${hex || 'auto'}`}
-                      type="button"
-                      title={hex ? `Cor ${hex}` : 'Cor automática do tema'}
-                      onClick={() => updateCanvasNode(activeTextRecord.id, { textColor: hex || undefined })}
-                      className={`flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                        (activeTextRecord.textColor ?? '') === hex
-                          ? 'scale-110 border-white'
-                          : 'border-zinc-700'
-                      }`}
-                      style={hex ? { backgroundColor: hex } : undefined}
-                    >
-                      {!hex && 'A'}
-                    </button>
+              <ColorPickerPopover
+                compact
+                title="Cor do texto"
+                label="Texto"
+                allowClear
+                clearLabel="Auto"
+                value={activeTextRecord.textColor ?? ''}
+                active={Boolean(activeTextRecord.textColor)}
+                presets={[
+                  '#f4f4f5',
+                  '#18181b',
+                  '#818cf8',
+                  '#38bdf8',
+                  '#34d399',
+                  '#fbbf24',
+                  '#fb7185',
+                ].map((hex) => ({ value: hex }))}
+                onChange={(hex) =>
+                  updateCanvasNode(activeTextRecord.id, { textColor: hex || undefined })
+                }
+              />
+
+              <ColorPickerPopover
+                compact
+                swatchShape="square"
+                title="Cor de fundo / borda"
+                label="Fundo"
+                allowClear
+                clearLabel="Sem fundo"
+                value={
+                  (activeTextRecord.bgOpacity ?? 'transparent') === 'transparent'
+                    ? ''
+                    : activeTextRecord.bgColor ?? activeTextRecord.color ?? ''
+                }
+                active={(activeTextRecord.bgOpacity ?? 'transparent') !== 'transparent'}
+                presets={GROUP_PALETTE.map((hex) => ({ value: hex }))}
+                onChange={(hex) =>
+                  updateCanvasNode(
+                    activeTextRecord.id,
+                    hex
+                      ? {
+                          bgColor: hex,
+                          color: hex,
+                          bgOpacity:
+                            (activeTextRecord.bgOpacity ?? 'transparent') === 'transparent'
+                              ? 'tinted'
+                              : activeTextRecord.bgOpacity,
+                        }
+                      : { bgOpacity: 'transparent' }
                   )
-                )}
-              </div>
-
-              <div className="h-4 w-px bg-zinc-800" />
-
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] font-semibold uppercase text-zinc-500">Fundo</span>
-                {GROUP_PALETTE.map((hex) => (
-                  <button
-                    key={`tbg-${hex}`}
-                    type="button"
-                    onClick={() =>
-                      updateCanvasNode(activeTextRecord.id, {
-                        bgColor: hex,
-                        color: hex,
-                        bgOpacity:
-                          (activeTextRecord.bgOpacity ?? 'transparent') === 'transparent'
-                            ? 'tinted'
-                            : activeTextRecord.bgOpacity,
-                      })
-                    }
-                    className={`h-4 w-4 rounded border transition hover:scale-125 ${
-                      (activeTextRecord.bgColor ?? '') === hex &&
-                      (activeTextRecord.bgOpacity ?? 'transparent') !== 'transparent'
-                        ? 'scale-110 border-white'
-                        : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                    title="Cor de fundo"
-                  />
-                ))}
-              </div>
+                }
+              />
 
               <select
                 value={activeTextRecord.bgOpacity ?? 'transparent'}
@@ -4192,6 +4494,41 @@ const handleCreateQuickText = async (
               >
                 À Mão
               </button>
+
+              {(() => {
+                const isAutoText =
+                  (activeTextRecord.sizingMode ??
+                    (activeTextRecord.height && activeTextRecord.height > 0 ? 'custom' : 'auto')) ===
+                  'auto';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isAutoText) {
+                        const rf = getNodes().find((n) => n.id === activeTextRecord.id);
+                        updateCanvasNode(activeTextRecord.id, {
+                          sizingMode: 'custom',
+                          width: Math.round(rf?.measured?.width || activeTextRecord.width || 280),
+                          height: Math.round(rf?.measured?.height || activeTextRecord.height || 80),
+                        });
+                      } else {
+                        updateCanvasNode(activeTextRecord.id, {
+                          sizingMode: 'auto',
+                          height: 0,
+                        });
+                      }
+                    }}
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                      isAutoText
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                        : 'border-zinc-800 bg-[#0F1115] text-zinc-400 hover:border-indigo-500/60 hover:text-zinc-100'
+                    }`}
+                    title="Ajustar automaticamente o tamanho ao texto escrito (puxar as bordas desativa)"
+                  >
+                    <Minimize2 className="h-3 w-3" /> Auto
+                  </button>
+                );
+              })()}
 
               <div className="h-4 w-px bg-zinc-800" />
 
@@ -4501,34 +4838,26 @@ const handleCreateQuickText = async (
 
               <div className="h-4 w-px bg-zinc-800" />
 
-              <div className="flex items-center gap-1">
-                {GROUP_PALETTE.map((hex) => (
-                  <button
-                    key={`topc-${hex}`}
-                    type="button"
-                    onClick={() =>
-                      updateCanvasNode(activeTopicRecord.id, {
+              <ColorPickerPopover
+                compact
+                title="Cor do tópico"
+                label="Cor"
+                value={activeTopicRecord.bgColor ?? activeTopicRecord.color ?? '#6366f1'}
+                presets={GROUP_PALETTE.map((hex) => ({ value: hex }))}
+                onChange={(hex) =>
+                  updateCanvasNode(activeTopicRecord.id, {
+                    color: hex,
+                    bgColor: hex,
+                    topicConfig: {
+                      ...(activeTopicRecord.topicConfig ?? { shape: 'rounded' }),
+                      defaultEdgeStyle: {
+                        ...(activeTopicRecord.topicConfig?.defaultEdgeStyle ?? {}),
                         color: hex,
-                        bgColor: hex,
-                        topicConfig: {
-                          ...(activeTopicRecord.topicConfig ?? { shape: 'rounded' }),
-                          defaultEdgeStyle: {
-                            ...(activeTopicRecord.topicConfig?.defaultEdgeStyle ?? {}),
-                            color: hex,
-                          },
-                        },
-                      })
-                    }
-                    className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                      (activeTopicRecord.bgColor ?? activeTopicRecord.color) === hex
-                        ? 'scale-110 border-white'
-                        : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                    title="Cor do tópico"
-                  />
-                ))}
-              </div>
+                      },
+                    },
+                  })
+                }
+              />
 
               <select
                 value={activeTopicRecord.bgOpacity ?? 'tinted'}
@@ -4576,6 +4905,40 @@ const handleCreateQuickText = async (
               >
                 À Mão
               </button>
+
+              {(() => {
+                const tShape = activeTopicRecord.topicConfig?.shape ?? 'rounded';
+                const isAspect = tShape === 'square' || tShape === 'circle';
+                const isAutoTopic = (activeTopicRecord.sizingMode ?? 'auto') === 'auto' && !isAspect;
+                return (
+                  <button
+                    type="button"
+                    disabled={isAspect}
+                    onClick={() => {
+                      if (isAutoTopic) {
+                        const rf = getNodes().find((n) => n.id === activeTopicRecord.id);
+                        updateCanvasNode(activeTopicRecord.id, {
+                          sizingMode: 'custom',
+                          width: Math.round(rf?.measured?.width || activeTopicRecord.width || 210),
+                          height: Math.round(rf?.measured?.height || activeTopicRecord.height || 74),
+                        });
+                      } else {
+                        updateCanvasNode(activeTopicRecord.id, {
+                          sizingMode: 'auto',
+                        });
+                      }
+                    }}
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition disabled:opacity-40 ${
+                      isAutoTopic
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                        : 'border-zinc-800 bg-[#0F1115] text-zinc-400 hover:border-indigo-500/60 hover:text-zinc-100'
+                    }`}
+                    title="Ajustar automaticamente o tamanho do tópico ao texto (puxar as bordas desativa)"
+                  >
+                    <Minimize2 className="h-3 w-3" /> Auto
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"
@@ -4822,21 +5185,14 @@ const handleCreateQuickText = async (
                 <option value="none">Fim: Sem</option>
               </select>
 
-              <div className="flex items-center gap-1">
-                {EDGE_COLORS.map((hex) => (
-                  <button
-                    key={`ec-${hex}`}
-                    type="button"
-                    onClick={() => updateCanvasEdge(activeEdgeRecord.id, { color: hex })}
-                    className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                      (activeEdgeRecord.color ?? '#6366f1') === hex
-                        ? 'scale-110 border-white'
-                        : 'border-zinc-700'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                  />
-                ))}
-              </div>
+              <ColorPickerPopover
+                compact
+                title="Cor da conexão"
+                label="Cor"
+                value={activeEdgeRecord.color ?? '#6366f1'}
+                presets={EDGE_COLORS.map((hex) => ({ value: hex }))}
+                onChange={(hex) => updateCanvasEdge(activeEdgeRecord.id, { color: hex })}
+              />
 
               {activeEdgeRecord.label?.trim() ? (
                 <button
@@ -4952,46 +5308,36 @@ const handleCreateQuickText = async (
                     <option value="custom">Personalizado</option>
                   </select>
 
-                  <div className="flex items-center gap-1">
-                    {EDGE_COLORS.map((hex) => (
-                      <button
-                        key={`elc-${hex}`}
-                        type="button"
-                        onClick={() =>
-                          updateLabelStyle({
-                            preset: ls.preset === 'solid' ? 'solid' : 'custom',
-                            bgColor: hex,
-                            borderColor: hex,
-                            textColor: ls.preset === 'solid' ? '#ffffff' : ls.textColor,
-                          })
-                        }
-                        className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                          (ls.bgColor ?? activeEdgeLabelRecord.color) === hex
-                            ? 'scale-110 border-white'
-                            : 'border-zinc-700'
-                        }`}
-                        style={{ backgroundColor: hex }}
-                        title="Cor do rótulo"
-                      />
-                    ))}
-                  </div>
+                  <ColorPickerPopover
+                    compact
+                    swatchShape="square"
+                    title="Cor da caixa do rótulo"
+                    label="Caixa"
+                    value={ls.bgColor ?? activeEdgeLabelRecord.color ?? '#6366f1'}
+                    presets={EDGE_COLORS.map((hex) => ({ value: hex }))}
+                    onChange={(hex) =>
+                      updateLabelStyle({
+                        preset: ls.preset === 'solid' ? 'solid' : 'custom',
+                        bgColor: hex,
+                        borderColor: hex,
+                        textColor: ls.preset === 'solid' ? '#ffffff' : ls.textColor,
+                      })
+                    }
+                  />
 
-                  <div className="flex items-center gap-0.5">
-                    {['', '#ffffff', '#18181b', '#fde68a', '#bae6fd'].map((hex) => (
-                      <button
-                        key={`elt-${hex || 'auto'}`}
-                        type="button"
-                        onClick={() => updateLabelStyle({ textColor: hex || undefined })}
-                        className={`flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold text-zinc-400 transition hover:scale-110 ${
-                          (ls.textColor ?? '') === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                        }`}
-                        style={hex ? { backgroundColor: hex } : undefined}
-                        title={hex ? `Cor do texto ${hex}` : 'Cor automática'}
-                      >
-                        {!hex && 'A'}
-                      </button>
-                    ))}
-                  </div>
+                  <ColorPickerPopover
+                    compact
+                    title="Cor do texto do rótulo"
+                    label="Texto"
+                    allowClear
+                    clearLabel="Auto"
+                    value={ls.textColor ?? ''}
+                    active={Boolean(ls.textColor)}
+                    presets={['#ffffff', '#18181b', '#fde68a', '#bae6fd', '#818cf8', '#34d399'].map(
+                      (hex) => ({ value: hex })
+                    )}
+                    onChange={(hex) => updateLabelStyle({ textColor: hex || undefined })}
+                  />
 
                   <div className="h-4 w-px bg-zinc-800" />
 
@@ -5010,6 +5356,7 @@ const handleCreateQuickText = async (
                       fontFamily: 'default',
                       textEffect: 'none',
                       effectColor: '#0f172a',
+                      textTransform: 'none',
                     }}
                     onChange={(next) =>
                       updateLabelStyle({

@@ -603,6 +603,7 @@ html.paper .kc-paper-cornell {
 .kc-inline-prose {
   font-size: var(--kc-font-size, 13px) !important;
   line-height: var(--kc-line-height, 1.55) !important;
+  text-transform: var(--kc-text-transform, none);
 }
 
 .kc-inline-prose h1 {
@@ -658,6 +659,7 @@ html[data-custom-font="active"] .book-prose {
   font-family: var(--kc-font-family, inherit);
   font-size: var(--kc-font-size, inherit) !important;
   line-height: var(--kc-line-height, 1.48) !important;
+  text-transform: var(--kc-text-transform, none);
 }
 
 .kc-free-text-prose p {
@@ -851,5 +853,5 @@ html.paper {
 
 /* Preserva fonte inline escolhida por trecho dentro de Cards, Textos e Modo Livro */
 .ProseMirror [data-study-font] {
-  font-family: inherit;
+  display: inline;
 }

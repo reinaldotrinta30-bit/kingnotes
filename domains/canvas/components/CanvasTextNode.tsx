@@ -37,7 +37,9 @@ import { useUiStore } from '@/domains/ui/store/useUiStore';
 import { StudyTapeMark } from '@/domains/knowledge/extensions/StudyTapeMark';
 import { RichDocRenderer, buildTypographyCssVars } from './CardRichPreview';
 import { TypographyPopover } from './TypographyPopover';
-import { SmartFloatingPopover } from './SmartFloatingPopover';
+import { ColorPickerPopover } from './ColorPickerPopover';
+import { TextCasePicker } from './TextCasePicker';
+import { transformTipTapSelectionCase } from '../utils/textCase';
 import { CalloutBadge } from './CalloutBadge';
 
 const HANDLES = [
@@ -111,9 +113,7 @@ function FreeTextInlineEditor({
   onTypographyReset,
   onDone,
 }: FreeTextInlineEditorProps) {
-  const [openPicker, setOpenPicker] = useState<'color' | 'highlight' | null>(null);
-  const colorBtnRef = useRef<HTMLButtonElement>(null);
-  const highlightBtnRef = useRef<HTMLButtonElement>(null);
+  // Cor e Marca-texto gerenciados pelo ColorPickerPopover universal (Mapa RGB + Recentes)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
@@ -243,79 +243,48 @@ function FreeTextInlineEditor({
 
         <div className="mx-0.5 h-4 w-px bg-zinc-800" />
 
-        {/* Cor do Texto */}
-        <div className="relative">
-          <button
-            ref={colorBtnRef}
-            type="button"
-            onClick={() => setOpenPicker(openPicker === 'color' ? null : 'color')}
-            className={btn(openPicker === 'color')}
-            title="Cor do texto selecionado"
-          >
-            <Palette className="h-3.5 w-3.5 text-sky-400" />
-          </button>
-          <SmartFloatingPopover
-            open={openPicker === 'color'}
-            anchorRef={colorBtnRef}
-            onClose={() => setOpenPicker(null)}
-            estimatedHeight={52}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#161920]/98 p-2 shadow-2xl backdrop-blur-xl"
-          >
-            {INLINE_TEXT_COLORS.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                title={c.label}
-                onClick={() => {
-                  if (c.value) editor.chain().focus().setColor(c.value).run();
-                  else editor.chain().focus().unsetColor().run();
-                  setOpenPicker(null);
-                }}
-                className="flex h-5 w-5 items-center justify-center rounded-full border border-zinc-700 text-[9px] font-bold text-zinc-400 transition hover:scale-110"
-                style={c.value ? { backgroundColor: c.value } : undefined}
-              >
-                {!c.value && '✕'}
-              </button>
-            ))}
-          </SmartFloatingPopover>
-        </div>
+        {/* Maiúsculas / minúsculas na seleção */}
+        <TextCasePicker onSelect={(mode) => transformTipTapSelectionCase(editor, mode)} />
 
-        {/* Marca-Texto */}
-        <div className="relative">
-          <button
-            ref={highlightBtnRef}
-            type="button"
-            onClick={() => setOpenPicker(openPicker === 'highlight' ? null : 'highlight')}
-            className={btn(editor.isActive('highlight') || openPicker === 'highlight')}
-            title="Marca-texto"
-          >
-            <Highlighter className="h-3.5 w-3.5 text-amber-400" />
-          </button>
-          <SmartFloatingPopover
-            open={openPicker === 'highlight'}
-            anchorRef={highlightBtnRef}
-            onClose={() => setOpenPicker(null)}
-            estimatedHeight={52}
-            className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#161920]/98 p-2 shadow-2xl backdrop-blur-xl"
-          >
-            {HIGHLIGHT_COLORS.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                title={c.label}
-                onClick={() => {
-                  if (c.value) editor.chain().focus().setHighlight({ color: c.value }).run();
-                  else editor.chain().focus().unsetHighlight().run();
-                  setOpenPicker(null);
-                }}
-                className="flex h-5 w-5 items-center justify-center rounded-md border border-zinc-700 text-[9px] font-bold text-zinc-400 transition hover:scale-110"
-                style={c.value ? { backgroundColor: c.value } : undefined}
-              >
-                {!c.value && '✕'}
-              </button>
-            ))}
-          </SmartFloatingPopover>
-        </div>
+        {/* Cor do Texto com Mapa RGB + Recentes */}
+        <ColorPickerPopover
+          compact
+          title="Cor do texto"
+          allowClear
+          clearLabel="Padrão"
+          value={(editor.getAttributes('textStyle')?.color as string | undefined) ?? ''}
+          active={Boolean(editor.getAttributes('textStyle')?.color)}
+          icon={<Palette className="h-3.5 w-3.5 text-sky-400" />}
+          presets={INLINE_TEXT_COLORS.filter((c) => Boolean(c.value)).map((c) => ({
+            value: c.value,
+            label: c.label,
+          }))}
+          onChange={(next) => {
+            if (next) editor.chain().focus().setColor(next).run();
+            else editor.chain().focus().unsetColor().run();
+          }}
+        />
+
+        {/* Marca-Texto com Mapa RGB + Recentes */}
+        <ColorPickerPopover
+          compact
+          swatchShape="square"
+          title="Marca-texto"
+          allowClear
+          clearLabel="Sem marca"
+          outputAlpha={0.35}
+          value={(editor.getAttributes('highlight')?.color as string | undefined) ?? ''}
+          active={editor.isActive('highlight')}
+          icon={<Highlighter className="h-3.5 w-3.5 text-amber-400" />}
+          presets={HIGHLIGHT_COLORS.filter((c) => Boolean(c.value)).map((c) => ({
+            value: c.value,
+            label: c.label,
+          }))}
+          onChange={(next) => {
+            if (next) editor.chain().focus().setHighlight({ color: next }).run();
+            else editor.chain().focus().unsetHighlight().run();
+          }}
+        />
 
         <button
           type="button"
@@ -430,6 +399,8 @@ export const CanvasTextNode = memo(function CanvasTextNode({
       ? '#18181b'
       : '#f4f4f5';
 
+  const isAutoSize =
+    (node.sizingMode ?? (node.height && node.height > 0 ? 'custom' : 'auto')) === 'auto';
   const hasContent = Boolean((node.plainText ?? '').trim().length > 0);
   const hasCallout = Boolean((node.callout?.text ?? '').trim()) && node.callout?.visible !== false;
   const calloutPos = node.callout?.position ?? 'bottom';
@@ -437,7 +408,7 @@ export const CanvasTextNode = memo(function CanvasTextNode({
   return (
     <div
       style={{
-        minHeight: node.height && node.height > 0 ? node.height : undefined,
+        minHeight: !isAutoSize && node.height && node.height > 0 ? node.height : undefined,
       }}
       className={`group relative flex w-full flex-col ${radiusClass} transition-shadow ${
         isEditing
@@ -556,7 +527,7 @@ export const CanvasTextNode = memo(function CanvasTextNode({
           fontSize: `${resolvedTypo.fontSize}px`,
           lineHeight: resolvedTypo.lineHeight,
           textAlign: node.textAlign ?? 'left',
-          minHeight: node.height && node.height > 0 ? node.height : undefined,
+          minHeight: !isAutoSize && node.height && node.height > 0 ? node.height : undefined,
         }}
         className={`relative z-10 w-full ${radiusClass} ${paddingClass} transition-colors ${
           !isSketch && bgOpacity !== 'transparent' ? 'backdrop-blur-sm shadow-lg' : ''

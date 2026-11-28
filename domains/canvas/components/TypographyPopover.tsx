@@ -20,6 +20,7 @@ import {
 } from '../utils/studyFonts';
 import { CardTitleStyleControls } from './CardTitleStyleControls';
 import { SmartFloatingPopover } from './SmartFloatingPopover';
+import { ColorPickerPopover } from './ColorPickerPopover';
 
 interface TypographyPopoverProps {
   value?: TextTypographyConfig;
@@ -78,7 +79,8 @@ export function TypographyPopover({
     current.lineHeight !== defaults.lineHeight ||
     current.paragraphSpacing !== defaults.paragraphSpacing ||
     current.fontFamily !== defaults.fontFamily ||
-    current.textEffect !== defaults.textEffect;
+    current.textEffect !== defaults.textEffect ||
+    current.textTransform !== defaults.textTransform;
 
   const isTitleCustomized = Boolean(titleStyle && Object.keys(titleStyle).length > 0);
 
@@ -185,6 +187,36 @@ export function TypographyPopover({
           <div className="space-y-3.5">
             <div className="space-y-1.5">
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Caixa do Texto
+              </span>
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-zinc-800 bg-[#0F1115] p-0.5">
+                {(
+                  [
+                    { id: 'none', label: 'Aa', title: 'Normal' },
+                    { id: 'uppercase', label: 'AA', title: 'MAIÚSCULAS' },
+                    { id: 'lowercase', label: 'aa', title: 'minúsculas' },
+                    { id: 'capitalize', label: 'Ab', title: 'Iniciais Maiúsculas' },
+                  ] as const
+                ).map((tc) => (
+                  <button
+                    key={`btc-${tc.id}`}
+                    type="button"
+                    title={tc.title}
+                    onClick={() => updateBodyField({ textTransform: tc.id })}
+                    className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                      current.textTransform === tc.id
+                        ? 'bg-indigo-600/30 text-indigo-200'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {tc.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                 Estilo de Fonte
               </span>
               <div className="grid grid-cols-3 gap-1.5">
@@ -228,30 +260,20 @@ export function TypographyPopover({
               </div>
 
               {current.textEffect !== 'none' && (
-                <div className="flex items-center justify-between gap-1.5 rounded-xl border border-zinc-800 bg-[#0F1115] px-2.5 py-1.5">
-                  <span className="text-[10px] text-zinc-500">Cor efeito</span>
-                  <div className="flex items-center gap-1">
-                    {EFFECT_COLOR_SWATCHES.map((sw) => (
-                      <button
-                        key={sw.hex}
-                        type="button"
-                        title={sw.label}
-                        onClick={() => updateBodyField({ effectColor: sw.hex })}
-                        className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                          current.effectColor === sw.hex
-                            ? 'scale-110 border-white'
-                            : 'border-zinc-700'
-                        }`}
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={current.effectColor}
-                      onChange={(e) => updateBodyField({ effectColor: e.target.value })}
-                      className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-                    />
-                  </div>
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-[#0F1115] px-2.5 py-1.5">
+                  <span className="text-[10px] text-zinc-500">Cor do efeito</span>
+                  <ColorPickerPopover
+                    compact
+                    title="Cor do efeito lettering"
+                    label={current.effectColor.toUpperCase()}
+                    value={current.effectColor}
+                    active
+                    presets={EFFECT_COLOR_SWATCHES.map((sw) => ({
+                      value: sw.hex,
+                      label: sw.label,
+                    }))}
+                    onChange={(next) => updateBodyField({ effectColor: next || '#0f172a' })}
+                  />
                 </div>
               )}
             </div>

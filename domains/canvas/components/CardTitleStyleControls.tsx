@@ -25,6 +25,7 @@ import {
   STUDY_FONT_OPTIONS,
   TEXT_EFFECT_OPTIONS,
 } from '../utils/studyFonts';
+import { ColorPickerPopover } from './ColorPickerPopover';
 
 const TITLE_TEXT_COLORS = [
   '',
@@ -193,6 +194,7 @@ export function CardTitleStyleControls({
               [
                 { id: 'none', label: 'Aa', title: 'Normal' },
                 { id: 'uppercase', label: 'AA', title: 'MAIÚSCULAS' },
+                { id: 'lowercase', label: 'aa', title: 'minúsculas' },
                 { id: 'capitalize', label: 'Ab', title: 'Iniciais Maiúsculas' },
               ] as const
             ).map((tc) => (
@@ -233,24 +235,19 @@ export function CardTitleStyleControls({
               </button>
             ))}
           </div>
-          <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] text-zinc-500">Cor do traço</span>
-            <div className="flex items-center gap-1">
-              {UNDERLINE_COLORS.map((hex) => (
-                <button
-                  key={`tul-${hex || 'auto'}`}
-                  type="button"
-                  onClick={() => patchTitle({ underlineColor: hex || undefined })}
-                  className={`flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                    current.underlineColor === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                  }`}
-                  style={hex ? { backgroundColor: hex } : undefined}
-                  title={hex ? `Cor ${hex}` : 'Cor do texto'}
-                >
-                  {!hex && 'A'}
-                </button>
-              ))}
-            </div>
+            <ColorPickerPopover
+              compact
+              title="Cor do traço"
+              label={current.underlineColor ? current.underlineColor.toUpperCase() : 'Auto'}
+              allowClear
+              clearLabel="Do texto"
+              value={current.underlineColor}
+              active={Boolean(current.underlineColor)}
+              presets={UNDERLINE_COLORS.filter(Boolean).map((hex) => ({ value: hex }))}
+              onChange={(next) => patchTitle({ underlineColor: next || undefined })}
+            />
           </div>
         </div>
       )}
@@ -336,89 +333,53 @@ export function CardTitleStyleControls({
         </div>
       </div>
 
-      {/* 4. Cor do Texto e Faixa/Fundo do Título */}
-      <div className="space-y-2 rounded-xl border border-zinc-800 bg-[#0F1115] p-2.5">
-        <div className="flex items-center justify-between gap-1.5">
-          <span className="text-[10px] font-semibold uppercase text-zinc-500">Cor</span>
-          <div className="flex items-center gap-1">
-            {TITLE_TEXT_COLORS.map((hex) => (
-              <button
-                key={`tt-${hex || 'auto'}`}
-                type="button"
-                onClick={() => patchTitle({ color: hex || undefined })}
-                className={`flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                  current.color === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                }`}
-                style={hex ? { backgroundColor: hex } : undefined}
-                title={hex ? `Cor ${hex}` : 'Cor padrão do tema'}
-              >
-                {!hex && 'A'}
-              </button>
-            ))}
-            <input
-              type="color"
-              value={current.color || '#ffffff'}
-              onChange={(e) => patchTitle({ color: e.target.value })}
-              className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-              title="Cor personalizada do texto"
-            />
-          </div>
-        </div>
+      {/* 4. Cores (Texto, Marca-texto e Faixa) com Mapa RGB + Recentes */}
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#0F1115] p-2">
+        <ColorPickerPopover
+          compact
+          title="Cor do texto"
+          label="Texto"
+          allowClear
+          clearLabel="Padrão"
+          value={current.color}
+          active={Boolean(current.color)}
+          presets={TITLE_TEXT_COLORS.filter(Boolean).map((hex) => ({ value: hex }))}
+          onChange={(next) => patchTitle({ color: next || undefined })}
+        />
 
-        <div className="flex items-center justify-between gap-1.5">
-          <span className="text-[10px] font-semibold uppercase text-zinc-500">Marca</span>
-          <div className="flex items-center gap-1">
-            {[
-              { label: 'Sem marca-texto', value: '' },
-              { label: 'Amarelo', value: 'rgba(250, 204, 21, 0.36)' },
-              { label: 'Verde', value: 'rgba(52, 211, 153, 0.32)' },
-              { label: 'Azul', value: 'rgba(56, 189, 248, 0.32)' },
-              { label: 'Rosa', value: 'rgba(251, 113, 133, 0.34)' },
-              { label: 'Roxo', value: 'rgba(167, 139, 250, 0.34)' },
-            ].map((hl) => (
-              <button
-                key={`thlc-${hl.label}`}
-                type="button"
-                title={hl.label}
-                onClick={() => patchTitle({ highlightColor: hl.value || undefined })}
-                className={`flex h-4 w-4 items-center justify-center rounded border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                  current.highlightColor === hl.value ? 'scale-110 border-white' : 'border-zinc-700'
-                }`}
-                style={hl.value ? { backgroundColor: hl.value } : undefined}
-              >
-                {!hl.value && '✕'}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ColorPickerPopover
+          compact
+          swatchShape="square"
+          title="Marca-texto"
+          label="Marca"
+          allowClear
+          clearLabel="Sem marca"
+          outputAlpha={0.36}
+          value={current.highlightColor}
+          active={Boolean(current.highlightColor)}
+          presets={[
+            { label: 'Amarelo', value: 'rgba(250, 204, 21, 0.36)' },
+            { label: 'Verde', value: 'rgba(52, 211, 153, 0.32)' },
+            { label: 'Azul', value: 'rgba(56, 189, 248, 0.32)' },
+            { label: 'Rosa', value: 'rgba(251, 113, 133, 0.34)' },
+            { label: 'Roxo', value: 'rgba(167, 139, 250, 0.34)' },
+          ]}
+          onChange={(next) => patchTitle({ highlightColor: next || undefined })}
+        />
 
         {!hideBannerBg && (
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] font-semibold uppercase text-zinc-500">Faixa</span>
-          <div className="flex items-center gap-1">
-            {TITLE_BG_COLORS.map((hex) => (
-              <button
-                key={`tbg-${hex || 'none'}`}
-                type="button"
-                onClick={() => patchTitle({ bgColor: hex || undefined })}
-                className={`flex h-4 w-4 items-center justify-center rounded border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                  current.bgColor === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                }`}
-                style={hex ? { backgroundColor: hex } : undefined}
-                title={hex ? `Fundo destaque ${hex}` : 'Sem faixa de fundo'}
-              >
-                {!hex && '✕'}
-              </button>
-            ))}
-            <input
-              type="color"
-              value={current.bgColor || '#6366f1'}
-              onChange={(e) => patchTitle({ bgColor: e.target.value })}
-              className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-              title="Cor personalizada da faixa"
-            />
-          </div>
-          </div>
+          <ColorPickerPopover
+            compact
+            swatchShape="square"
+            title="Faixa de destaque"
+            label="Faixa"
+            allowClear
+            clearLabel="Sem faixa"
+            value={current.bgColor}
+            active={Boolean(current.bgColor)}
+            presets={TITLE_BG_COLORS.filter(Boolean).map((hex) => ({ value: hex }))}
+            onChange={(next) => patchTitle({ bgColor: next || undefined })}
+          />
         )}
       </div>
 
@@ -445,28 +406,17 @@ export function CardTitleStyleControls({
         </div>
 
         {current.textEffect !== 'none' && (
-          <div className="flex items-center justify-between gap-1.5 rounded-xl border border-zinc-800 bg-[#0F1115] px-2.5 py-1.5">
-            <span className="text-[10px] text-zinc-500">Cor efeito</span>
-            <div className="flex items-center gap-1">
-              {EFFECT_COLOR_SWATCHES.map((sw) => (
-                <button
-                  key={sw.hex}
-                  type="button"
-                  title={sw.label}
-                  onClick={() => patchTitle({ effectColor: sw.hex })}
-                  className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                    current.effectColor === sw.hex ? 'scale-110 border-white' : 'border-zinc-700'
-                  }`}
-                  style={{ backgroundColor: sw.hex }}
-                />
-              ))}
-              <input
-                type="color"
-                value={current.effectColor}
-                onChange={(e) => patchTitle({ effectColor: e.target.value })}
-                className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-              />
-            </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-[#0F1115] px-2.5 py-1.5">
+            <span className="text-[10px] text-zinc-500">Cor do efeito</span>
+            <ColorPickerPopover
+              compact
+              title="Cor do efeito lettering"
+              label={current.effectColor.toUpperCase()}
+              value={current.effectColor}
+              active
+              presets={EFFECT_COLOR_SWATCHES.map((sw) => ({ value: sw.hex, label: sw.label }))}
+              onChange={(next) => patchTitle({ effectColor: next || '#0f172a' })}
+            />
           </div>
         )}
       </div>

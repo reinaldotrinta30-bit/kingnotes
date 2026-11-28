@@ -28,7 +28,9 @@ import { buildCardTitleRenderProps } from '../utils/cardTitleStyle';
 import { TypographyPopover } from './TypographyPopover';
 import { StudyUnderlinePicker } from './StudyUnderlinePicker';
 import { StudyFontPicker } from './StudyFontPicker';
-import { SmartFloatingPopover } from './SmartFloatingPopover';
+import { ColorPickerPopover } from './ColorPickerPopover';
+import { TextCasePicker } from './TextCasePicker';
+import { transformInputElementCase } from '../utils/textCase';
 
 const HANDLES = [
   { pos: Position.Top, id: 'top' },
@@ -112,9 +114,6 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
   const isEditing = editingTopicNodeId === id;
 
   const [draft, setDraft] = useState(node.label ?? 'Novo Tópico');
-  const [openPicker, setOpenPicker] = useState<null | 'color' | 'highlight'>(null);
-  const highlightBtnRef = useRef<HTMLButtonElement>(null);
-  const colorBtnRef = useRef<HTMLButtonElement>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef(draft);
@@ -127,7 +126,6 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
   useEffect(() => {
     if (!isEditing) {
       setDraft(node.label ?? '');
-      setOpenPicker(null);
     }
   }, [node.label, isEditing]);
 
@@ -286,6 +284,7 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
   };
 
   const isAspectLocked = shape === 'square' || shape === 'circle';
+  const isAutoSize = (node.sizingMode ?? 'auto') === 'auto' && !isAspectLocked;
   const isCustomSvgShape =
     shape === 'diamond' ||
     shape === 'hexagon' ||
@@ -755,22 +754,37 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
     );
   };
 
-  const contentBoxClass =
-    shape === 'diamond'
-      ? 'max-w-[64%] px-2 py-2'
+  const contentBoxClass = isAutoSize
+    ? shape === 'diamond'
+      ? 'px-9 py-6'
       : shape === 'hexagon'
-      ? 'max-w-[72%] px-2 py-2'
+      ? 'px-7 py-3.5'
       : shape === 'cloud'
-      ? 'max-w-[72%] px-3 py-3'
+      ? 'px-9 py-6'
       : shape === 'banner'
-      ? 'max-w-[72%] px-2 pb-3 pt-1'
+      ? 'px-10 pb-5 pt-3'
       : shape === 'speech'
-      ? 'max-w-[84%] px-3 pb-5 pt-2'
+      ? 'px-5 pb-7 pt-3'
       : shape === 'sticky-tape'
-      ? 'max-w-[88%] px-4 pb-3 pt-6'
-      : shape === 'circle' || shape === 'ellipse'
-      ? 'max-w-[82%] px-3 py-2'
-      : PADDING_CLASS[node.padding ?? 'sm'];
+      ? 'px-5 pb-4 pt-7'
+      : shape === 'ellipse'
+      ? 'px-7 py-3.5'
+      : PADDING_CLASS[node.padding ?? 'sm']
+    : shape === 'diamond'
+    ? 'max-w-[64%] px-2 py-2'
+    : shape === 'hexagon'
+    ? 'max-w-[72%] px-2 py-2'
+    : shape === 'cloud'
+    ? 'max-w-[72%] px-3 py-3'
+    : shape === 'banner'
+    ? 'max-w-[72%] px-2 pb-3 pt-1'
+    : shape === 'speech'
+    ? 'max-w-[84%] px-3 pb-5 pt-2'
+    : shape === 'sticky-tape'
+    ? 'max-w-[88%] px-4 pb-3 pt-6'
+    : shape === 'circle' || shape === 'ellipse'
+    ? 'max-w-[82%] px-3 py-2'
+    : PADDING_CLASS[node.padding ?? 'sm'];
 
   return (
     <div
@@ -896,124 +910,49 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
 
           <div className="mx-0.5 h-4 w-px bg-zinc-800" />
 
-          {/* Marca-texto */}
-          <div className="relative">
-            <button
-              ref={highlightBtnRef}
-              type="button"
-              onClick={() => setOpenPicker(openPicker === 'highlight' ? null : 'highlight')}
-              className={`rounded-lg p-1.5 transition ${
-                resolvedTextStyle.highlightColor || openPicker === 'highlight'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'text-amber-400 hover:bg-zinc-800'
-              }`}
-              title="Marca-texto no tópico"
-            >
-              <Highlighter className="h-3.5 w-3.5" />
-            </button>
-            <SmartFloatingPopover
-              open={openPicker === 'highlight'}
-              anchorRef={highlightBtnRef}
-              onClose={() => setOpenPicker(null)}
-              estimatedHeight={52}
-              className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#161920]/98 p-2 shadow-2xl backdrop-blur-xl"
-            >
-              {TOPIC_HIGHLIGHT_COLORS.map((c) => (
-                <button
-                  key={`thl-${c.label}`}
-                  type="button"
-                  title={c.label}
-                  onClick={() => {
-                    applyTopicTextStyle({ highlightColor: c.value || undefined });
-                    setOpenPicker(null);
-                  }}
-                  className={`flex h-5 w-5 items-center justify-center rounded-md border text-[9px] font-bold text-zinc-400 transition hover:scale-110 ${
-                    resolvedTextStyle.highlightColor === c.value
-                      ? 'scale-110 border-white'
-                      : 'border-zinc-700'
-                  }`}
-                  style={c.value ? { backgroundColor: c.value } : undefined}
-                >
-                  {!c.value && '✕'}
-                </button>
-              ))}
-            </SmartFloatingPopover>
-          </div>
+          {/* Marca-texto com Mapa RGB + Recentes */}
+          <ColorPickerPopover
+            compact
+            swatchShape="square"
+            title="Marca-texto no tópico"
+            allowClear
+            clearLabel="Sem marca"
+            outputAlpha={0.36}
+            value={resolvedTextStyle.highlightColor}
+            active={Boolean(resolvedTextStyle.highlightColor)}
+            icon={<Highlighter className="h-3.5 w-3.5 text-amber-400" />}
+            presets={TOPIC_HIGHLIGHT_COLORS.filter((c) => Boolean(c.value)).map((c) => ({
+              value: c.value,
+              label: c.label,
+            }))}
+            onChange={(next) => applyTopicTextStyle({ highlightColor: next || undefined })}
+          />
 
-          {/* Cor do texto */}
-          <div className="relative">
-            <button
-              ref={colorBtnRef}
-              type="button"
-              onClick={() => setOpenPicker(openPicker === 'color' ? null : 'color')}
-              className={`rounded-lg p-1.5 transition ${
-                openPicker === 'color'
-                  ? 'bg-indigo-600/30 text-indigo-200'
-                  : 'text-sky-300 hover:bg-zinc-800'
-              }`}
-              title="Cor do texto"
-            >
-              <Palette className="h-3.5 w-3.5" />
-            </button>
-            <SmartFloatingPopover
-              open={openPicker === 'color'}
-              anchorRef={colorBtnRef}
-              onClose={() => setOpenPicker(null)}
-              estimatedHeight={52}
-              className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-[#161920]/98 p-2 shadow-2xl backdrop-blur-xl"
-            >
-              {QUICK_TOPIC_TEXT_COLORS.map((hex) => (
-                <button
-                  key={`ttc-${hex || 'auto'}`}
-                  type="button"
-                  onClick={() => {
-                    applyTopicTextStyle({ color: hex || undefined });
-                    setOpenPicker(null);
-                  }}
-                  className={`flex h-4 w-4 items-center justify-center rounded-full border text-[8px] font-bold text-zinc-400 transition hover:scale-125 ${
-                    resolvedTextStyle.color === hex ? 'scale-110 border-white' : 'border-zinc-700'
-                  }`}
-                  style={hex ? { backgroundColor: hex } : undefined}
-                  title={hex ? `Cor ${hex}` : 'Cor automática'}
-                >
-                  {!hex && 'A'}
-                </button>
-              ))}
-              <input
-                type="color"
-                value={effectiveTextColor}
-                onChange={(e) => applyTopicTextStyle({ color: e.target.value })}
-                className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
-                title="Cor personalizada"
-              />
-            </SmartFloatingPopover>
-          </div>
+          {/* Cor do texto com Mapa RGB + Recentes */}
+          <ColorPickerPopover
+            compact
+            title="Cor do texto"
+            allowClear
+            clearLabel="Auto"
+            value={resolvedTextStyle.color}
+            active={Boolean(resolvedTextStyle.color)}
+            icon={<Palette className="h-3.5 w-3.5 text-sky-300" />}
+            presets={QUICK_TOPIC_TEXT_COLORS.filter(Boolean).map((hex) => ({ value: hex }))}
+            onChange={(next) => applyTopicTextStyle({ color: next || undefined })}
+          />
 
-          {/* Alternar Caixa (Normal -> MAIÚSCULAS -> Capitalizado) */}
-          <button
-            type="button"
-            onClick={() => {
-              const order: Array<'none' | 'uppercase' | 'capitalize'> = [
-                'none',
-                'uppercase',
-                'capitalize',
-              ];
-              const next = order[(order.indexOf(resolvedTextStyle.textTransform) + 1) % order.length];
-              applyTopicTextStyle({ textTransform: next });
+          {/* MAIÚSCULAS / minúsculas (respeita seleção parcial dentro do tópico) */}
+          <TextCasePicker
+            onSelect={(mode) => {
+              const res = transformInputElementCase(textareaRef.current, draft, mode);
+              handleDraftChange(res.nextValue);
+              applyTopicTextStyle({ textTransform: 'none' });
+              requestAnimationFrame(() => {
+                textareaRef.current?.focus();
+                textareaRef.current?.setSelectionRange(res.selStart, res.selEnd);
+              });
             }}
-            className={`rounded-lg px-1.5 py-1 text-[10.5px] font-bold transition ${
-              resolvedTextStyle.textTransform !== 'none'
-                ? 'bg-indigo-600/30 text-indigo-200'
-                : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
-            }`}
-            title="Alternar caixa: Normal / MAIÚSCULAS / Iniciais Maiúsculas"
-          >
-            {resolvedTextStyle.textTransform === 'uppercase'
-              ? 'AA'
-              : resolvedTextStyle.textTransform === 'capitalize'
-              ? 'Ab'
-              : 'Aa'}
-          </button>
+          />
 
           <div className="mx-0.5 h-4 w-px bg-zinc-800" />
 
@@ -1068,6 +1007,7 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
               y: Math.round(params.y),
               width: Math.round(params.width),
               height: Math.round(params.height),
+              sizingMode: 'custom',
             },
           ]);
         }}
@@ -1142,7 +1082,7 @@ export const CanvasTopicNode = memo(function CanvasTopicNode({
         {isEditing ? (
           <textarea
             ref={textareaRef}
-            rows={2}
+            rows={Math.max(1, draft.split('\n').length)}
             value={draft}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => handleDraftChange(e.target.value)}

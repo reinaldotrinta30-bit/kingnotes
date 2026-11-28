@@ -37,6 +37,7 @@ import { useKnowledgeStore } from '@/domains/knowledge/store/useKnowledgeStore';
 import { TypographyPopover } from './TypographyPopover';
 import { StudyFontPicker } from './StudyFontPicker';
 import { StudyUnderlinePicker } from './StudyUnderlinePicker';
+import { ColorPickerPopover } from './ColorPickerPopover';
 
 const BLOCK_PALETTE = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e', '#a855f7', '#71717a'];
 const TEXT_COLOR_SWATCHES = ['', '#ffffff', '#18181b', '#818cf8', '#38bdf8', '#34d399', '#fbbf24', '#fb7185'];
@@ -270,19 +271,14 @@ export function MultiSelectionToolbar({
           <option value="none">Fim: Sem</option>
         </select>
 
-        <div className="flex items-center gap-1">
-          {EDGE_COLORS.map((hex) => (
-            <button
-              key={`mec-${hex}`}
-              type="button"
-              onClick={() => patchAllEdges({ color: hex })}
-              className={`h-4 w-4 rounded-full border transition hover:scale-125 ${
-                (firstEdge?.color ?? '#6366f1') === hex ? 'scale-110 border-white' : 'border-zinc-700'
-              }`}
-              style={{ backgroundColor: hex }}
-            />
-          ))}
-        </div>
+        <ColorPickerPopover
+          compact
+          title="Cor das conexões"
+          label="Cor"
+          value={firstEdge?.color ?? '#6366f1'}
+          presets={EDGE_COLORS.map((hex) => ({ value: hex }))}
+          onChange={(hex) => patchAllEdges({ color: hex })}
+        />
 
         <button
           type="button"
@@ -450,10 +446,24 @@ export function MultiSelectionToolbar({
     await runBulkAtomic(async () => {
       if (hasCards) {
         await updateCardsMetaEntries(
-          selectedCardIds.map((cardId) => ({
-            cardId,
-            patch: { typography: { ...next } },
-          }))
+          selectedCardIds.map((cardId) => {
+            const c = cardsById[cardId];
+            const ts = resolveCardTitleStyle(c);
+            return {
+              cardId,
+              patch: {
+                typography: { ...next },
+                titleStyle: {
+                  ...ts,
+                  color: ts.color || undefined,
+                  bgColor: ts.bgColor || undefined,
+                  underlineColor: ts.underlineColor || undefined,
+                  highlightColor: ts.highlightColor || undefined,
+                  textTransform: next.textTransform,
+                },
+              },
+            };
+          })
         );
       }
 
@@ -472,6 +482,7 @@ export function MultiSelectionToolbar({
                 fontSize: next.fontSize,
                 textEffect: next.textEffect,
                 effectColor: next.effectColor,
+                textTransform: next.textTransform,
               },
             },
           },
@@ -915,41 +926,29 @@ export function MultiSelectionToolbar({
         </div>
       )}
 
-      {/* Cor do Texto */}
+      {/* Cor do Texto com Mapa RGB + Recentes */}
       {hasTypographic && (
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] font-semibold uppercase text-zinc-500">Txt</span>
-          {TEXT_COLOR_SWATCHES.map((hex) => (
-            <button
-              key={`mtc-${hex || 'auto'}`}
-              type="button"
-              onClick={() => handleBulkTextColor(hex)}
-              title={hex ? `Cor do texto ${hex}` : 'Cor automática'}
-              className="flex h-4 w-4 items-center justify-center rounded-full border border-zinc-700 text-[8px] font-bold text-zinc-400 transition hover:scale-125"
-              style={hex ? { backgroundColor: hex } : undefined}
-            >
-              {!hex && 'A'}
-            </button>
-          ))}
-        </div>
+        <ColorPickerPopover
+          compact
+          title="Cor do texto em lote"
+          label="Texto"
+          allowClear
+          clearLabel="Auto"
+          value={sampleTitleStyle?.color || firstText?.textColor || ''}
+          presets={TEXT_COLOR_SWATCHES.filter(Boolean).map((hex) => ({ value: hex }))}
+          onChange={(hex) => handleBulkTextColor(hex)}
+        />
       )}
 
-      <div className="h-4 w-px bg-zinc-800" />
-
-      {/* Cor do Bloco / Destaque */}
-      <div className="flex items-center gap-1">
-        <span className="text-[10px] font-semibold uppercase text-zinc-500">Cor</span>
-        {BLOCK_PALETTE.map((hex) => (
-          <button
-            key={`mbc-${hex}`}
-            type="button"
-            onClick={() => handleBulkAccentColor(hex)}
-            title="Aplicar cor a todos os selecionados"
-            className="h-4 w-4 rounded-full border border-zinc-700 transition hover:scale-125"
-            style={{ backgroundColor: hex }}
-          />
-        ))}
-      </div>
+      {/* Cor do Bloco / Destaque com Mapa RGB + Recentes */}
+      <ColorPickerPopover
+        compact
+        title="Cor do bloco / destaque em lote"
+        label="Cor"
+        value={firstTopic?.bgColor ?? firstTopic?.color ?? firstText?.bgColor ?? '#6366f1'}
+        presets={BLOCK_PALETTE.map((hex) => ({ value: hex }))}
+        onChange={(hex) => handleBulkAccentColor(hex)}
+      />
 
       {/* Fundo (inclui Sem fundo) */}
       {hasBgOpacity && (

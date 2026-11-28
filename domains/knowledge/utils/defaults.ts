@@ -16,6 +16,7 @@ export const DEFAULT_CARD_TYPOGRAPHY: Required<TextTypographyConfig> = {
   fontFamily: 'default',
   textEffect: 'none',
   effectColor: '#0f172a',
+  textTransform: 'none',
   fontSize: 13,
   lineHeight: 1.55,
   paragraphSpacing: 6,
@@ -25,6 +26,7 @@ export const DEFAULT_TEXT_TYPOGRAPHY: Required<TextTypographyConfig> = {
   fontFamily: 'default',
   textEffect: 'none',
   effectColor: '#0f172a',
+  textTransform: 'none',
   fontSize: 15,
   lineHeight: 1.48,
   paragraphSpacing: 6,
@@ -34,6 +36,7 @@ export const DEFAULT_TOPIC_TYPOGRAPHY: Required<TextTypographyConfig> = {
   fontFamily: 'default',
   textEffect: 'none',
   effectColor: '#0f172a',
+  textTransform: 'none',
   fontSize: 15,
   lineHeight: 1.3,
   paragraphSpacing: 4,
@@ -76,8 +79,9 @@ export function resolveTypography(
   ),
 
   fontFamily: typography?.fontFamily ?? defaults.fontFamily,
-textEffect: typography?.textEffect ?? defaults.textEffect,
-effectColor: typography?.effectColor ?? defaults.effectColor,
+  textEffect: typography?.textEffect ?? defaults.textEffect,
+  effectColor: typography?.effectColor ?? defaults.effectColor,
+  textTransform: typography?.textTransform ?? defaults.textTransform,
 };
 }
 

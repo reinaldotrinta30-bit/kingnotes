@@ -31,6 +31,9 @@ jobs:
 
       - name: Gerar build estático (pasta out)
         run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Garantir arquivos _next no GitHub Pages
         run: touch out/.nojekyll

@@ -55,7 +55,13 @@ export function WorkspaceManagerModal({ isOpen, onClose }: WorkspaceManagerModal
     deleteWorkspace,
   } = useKnowledgeStore();
 
-  const { openConfirm, addToast, hasUnsavedEditorChanges, clearTransientCanvasUi } = useUiStore();
+  const {
+    openConfirm,
+    addToast,
+    hasUnsavedEditorChanges,
+    clearTransientCanvasUi,
+    setCareerHubOpen,
+  } = useUiStore();
 
   const [formMode, setFormMode] = useState<'none' | 'create' | 'edit'>('none');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -120,12 +126,14 @@ export function WorkspaceManagerModal({ isOpen, onClose }: WorkspaceManagerModal
 
   const handleSafeSwitch = (wsId: string) => {
     if (wsId === activeWorkspaceId) {
+      setCareerHubOpen(false);
       onClose();
       return;
     }
     const runSwitch = async () => {
       clearTransientCanvasUi();
       await selectWorkspace(wsId);
+      setCareerHubOpen(false);
       onClose();
     };
     if (hasUnsavedEditorChanges) {

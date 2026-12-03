@@ -163,6 +163,12 @@ export interface Workspace extends SyncableEntity {
   icon: string;
   color: string;
   description?: string;
+  coverBlobId?: string | null;
+  coverFit?: 'cover' | 'contain';
+  coverPosition?: 'center' | 'top' | 'bottom';
+  hideOverlayTitle?: boolean;
+  isPinned?: boolean;
+  isFavorite?: boolean;
   bookConfig?: BookProjectConfig;
 }
 

@@ -50,7 +50,7 @@ export function CloudAuthModal() {
     errorMessage,
     triggerManualSync,
   } = useSyncStore();
-  const { addToast } = useUiStore();
+  const { addToast, setCareerHubOpen } = useUiStore();
 
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
@@ -106,6 +106,7 @@ export function CloudAuthModal() {
           addToast({ message: 'Conectado à nuvem do Supabase!', variant: 'success' });
           setPassword('');
           await triggerManualSync();
+          setCareerHubOpen(true);
           setAuthModalOpen(false);
         }
       } else {
@@ -122,6 +123,7 @@ export function CloudAuthModal() {
           addToast({ message: 'Conta criada e sincronização ativada!', variant: 'success' });
           setPassword('');
           await triggerManualSync();
+          setCareerHubOpen(true);
           setAuthModalOpen(false);
         } else {
           setInfoNotice(

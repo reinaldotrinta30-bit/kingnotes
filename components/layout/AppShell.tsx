@@ -21,6 +21,9 @@ import {
   CloudOff,
   RefreshCw,
   AlertCircle,
+  LayoutGrid,
+  Pin,
+  Star,
 } from 'lucide-react';
 import { useKnowledgeStore } from '@/domains/knowledge/store/useKnowledgeStore';
 import { useUiStore } from '@/domains/ui/store/useUiStore';
@@ -29,6 +32,7 @@ import { getSupabaseClient } from '@/infrastructure/persistence/supabase/supabas
 import { getHybridSyncRepository } from '@/infrastructure/persistence/repositoryFactory';
 import { clearCardPreviewCache } from '@/domains/canvas/components/CardRichPreview';
 import { KnowledgeCanvas } from '@/domains/canvas/components/KnowledgeCanvas';
+import { CareerHubView } from '@/domains/workspace/components/CareerHubView';
 import { BookModeView } from '@/domains/book/components/BookModeView';
 import { ReviewPanel } from '@/domains/review/components/ReviewPanel';
 import { KnowledgeEditorDrawer } from '@/domains/knowledge/components/KnowledgeEditor';
@@ -55,14 +59,17 @@ export function AppShell() {
     selectWorkspace,
     createWorkspace,
     cardsById,
+    activeCardId,
   } = useKnowledgeStore();
 
   const {
     theme,
-    preferences, 
+    preferences,
     updatePreferences,
     hydrateUi,
     toggleTheme,
+    isCareerHubOpen,
+    setCareerHubOpen,
     isBackupOpen,
     setBackupOpen,
     setPreferencesOpen,
@@ -110,6 +117,12 @@ export function AppShell() {
     hydrateUi();
     bootstrap();
   }, [hydrateUi, bootstrap]);
+
+  useEffect(() => {
+    if (activeCardId && isCareerHubOpen) {
+      setCareerHubOpen(false);
+    }
+  }, [activeCardId, isCareerHubOpen, setCareerHubOpen]);
 
   // Ciclo de vida da Nuvem: restaura sessão Supabase, sincroniza ao abrir/voltar para a aba e ouve online/offline
   useEffect(() => {
@@ -292,85 +305,148 @@ export function AppShell() {
             </button>
           </div>
 
-          <div className="border-b border-zinc-800/60 px-3 py-2.5">
-            <div className="flex items-center gap-1.5">
-              <select
-                value={activeWorkspaceId ?? ''}
-                onChange={(e) => {
-                  const nextWorkspaceId = e.target.value;
-                  if (nextWorkspaceId === activeWorkspaceId) return;
-                  const runSwitch = () => {
-                    clearTransientCanvasUi();
-                    selectWorkspace(nextWorkspaceId);
-                  };
-                  if (hasUnsavedEditorChanges) {
-                    openConfirm({
-                      title: 'Descartar alterações não salvas?',
-                      description:
-                        'Há edições pendentes no card atual. Deseja trocar de área de trabalho e descartá-las?',
-                      confirmLabel: 'Trocar área',
-                      variant: 'danger',
-                      onConfirm: runSwitch,
-                    });
-                    return;
-                  }
-                  runSwitch();
-                }}
-                className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-[#181C24] px-2.5 py-2 text-xs font-medium text-zinc-200 focus:border-indigo-500 focus:outline-none"
-              >
-                {workspaces.map((ws) => (
-                  <option key={ws.id} value={ws.id}>
-                    {ws.icon} {ws.name}
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={() => setIsWorkspaceManagerOpen(true)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-300 transition hover:border-indigo-500 hover:text-indigo-300"
-                title="Gerenciar Carreiras e Módulos (criar, editar, excluir)"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={() => setCreatingWorkspace((v) => !v)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-300 transition hover:border-indigo-500 hover:text-indigo-300"
-                title="Criar nova carreira / módulo rápido"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setSearchOpen(true)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-400 transition hover:border-indigo-500 hover:text-indigo-300"
-                title="Busca Global e Comandos (Ctrl+K)"
-              >
-                <Search className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {creatingWorkspace && (
-              <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-indigo-500/50 bg-[#0F1115] p-1.5">
-                <input
-                  autoFocus
-                  value={workspaceDraft}
-                  onChange={(e) => setWorkspaceDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleCreateWorkspace();
-                    if (e.key === 'Escape') setCreatingWorkspace(false);
-                  }}
-                  placeholder="Nome da área..."
-                  className="w-full bg-transparent px-2 py-1 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-                />
-                <button
-                  onClick={handleCreateWorkspace}
-                  className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
-                >
-                  Criar
-                </button>
+          {isCareerHubOpen ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between border-b border-zinc-800/60 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
+                  <LayoutGrid className="h-3.5 w-3.5" /> Carreiras ({workspaces.length})
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => setIsWorkspaceManagerOpen(true)}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-[#181C24] text-zinc-300 transition hover:border-indigo-500 hover:text-indigo-300"
+                    title="Gerenciar Carreiras e Módulos"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setSearchOpen(true)}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-zinc-800 bg-[#181C24] text-zinc-400 transition hover:border-indigo-500 hover:text-indigo-300"
+                    title="Busca Global e Comandos (Ctrl+K)"
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
 
-          <HierarchyTree />
+              <div className="flex-1 space-y-1 overflow-y-auto px-2.5 py-2.5">
+                {[...workspaces]
+                  .sort((a, b) => {
+                    if (Boolean(a.isPinned) !== Boolean(b.isPinned)) return a.isPinned ? -1 : 1;
+                    if (Boolean(a.isFavorite) !== Boolean(b.isFavorite))
+                      return a.isFavorite ? -1 : 1;
+                    return a.createdAt - b.createdAt;
+                  })
+                  .map((ws) => (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={async () => {
+                        clearTransientCanvasUi();
+                        await selectWorkspace(ws.id);
+                        setViewMode('canvas');
+                        setCareerHubOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs text-zinc-200 transition hover:bg-[#1A1E28]"
+                    >
+                      <span
+                        style={{ borderColor: `${ws.color || '#6366f1'}66` }}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-[#181C24] text-sm"
+                      >
+                        {ws.icon || '🎯'}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{ws.name}</span>
+                      {ws.isFavorite && (
+                        <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
+                      )}
+                      {ws.isPinned && <Pin className="h-3 w-3 shrink-0 text-indigo-400" />}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="border-b border-zinc-800/60 px-3 py-2.5">
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={activeWorkspaceId ?? ''}
+                    onChange={(e) => {
+                      const nextWorkspaceId = e.target.value;
+                      if (nextWorkspaceId === activeWorkspaceId) return;
+                      const runSwitch = () => {
+                        clearTransientCanvasUi();
+                        selectWorkspace(nextWorkspaceId);
+                      };
+                      if (hasUnsavedEditorChanges) {
+                        openConfirm({
+                          title: 'Descartar alterações não salvas?',
+                          description:
+                            'Há edições pendentes no card atual. Deseja trocar de área de trabalho e descartá-las?',
+                          confirmLabel: 'Trocar área',
+                          variant: 'danger',
+                          onConfirm: runSwitch,
+                        });
+                        return;
+                      }
+                      runSwitch();
+                    }}
+                    className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-[#181C24] px-2.5 py-2 text-xs font-medium text-zinc-200 focus:border-indigo-500 focus:outline-none"
+                  >
+                    {workspaces.map((ws) => (
+                      <option key={ws.id} value={ws.id}>
+                        {ws.icon} {ws.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => setIsWorkspaceManagerOpen(true)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-300 transition hover:border-indigo-500 hover:text-indigo-300"
+                    title="Gerenciar Carreiras e Módulos (criar, editar, excluir)"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setCreatingWorkspace((v) => !v)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-300 transition hover:border-indigo-500 hover:text-indigo-300"
+                    title="Criar nova carreira / módulo rápido"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                  <button
+                    onClick={() => setSearchOpen(true)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-[#181C24] text-zinc-400 transition hover:border-indigo-500 hover:text-indigo-300"
+                    title="Busca Global e Comandos (Ctrl+K)"
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {creatingWorkspace && (
+                  <div className="mt-2 flex items-center gap-1.5 rounded-xl border border-indigo-500/50 bg-[#0F1115] p-1.5">
+                    <input
+                      autoFocus
+                      value={workspaceDraft}
+                      onChange={(e) => setWorkspaceDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreateWorkspace();
+                        if (e.key === 'Escape') setCreatingWorkspace(false);
+                      }}
+                      placeholder="Nome da área..."
+                      className="w-full bg-transparent px-2 py-1 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                    />
+                    <button
+                      onClick={handleCreateWorkspace}
+                      className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-500"
+                    >
+                      Criar
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <HierarchyTree />
+            </>
+          )}
 
           <div className="flex items-center justify-end gap-2.5 border-t border-zinc-800/80 px-3 py-2.5">
             <span className="text-[11px] text-zinc-500">
@@ -410,37 +486,82 @@ export function AppShell() {
                 )}
               </button>
 
-              {/* Seletor de Visão: somente ícones, expande o rótulo suavemente no hover */}
-              <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-[#0F1115] p-0.5">
-                {[
-                  { id: 'canvas', label: 'Canvas Visual', icon: Layers },
-                  { id: 'book', label: 'Modo Livro', icon: BookOpen },
-                  { id: 'review', label: 'Revisão', icon: BrainCircuit },
-                ].map(({ id, label, icon: Icon }) => {
-                  const active = viewMode === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setViewMode(id as typeof viewMode)}
-                      title={label}
-                      className={`group flex items-center rounded-lg px-2 py-1.5 text-xs font-medium transition-all duration-200 ${
-                        active
-                          ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
-                          : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 ease-out group-hover:ml-1.5 group-hover:max-w-[110px] group-hover:opacity-100">
-                        {label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Botão de retorno rápido ao Hub de Carreiras */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCareerHubOpen) return;
+                  const goHub = () => {
+                    clearTransientCanvasUi();
+                    setCareerHubOpen(true);
+                  };
+                  if (hasUnsavedEditorChanges) {
+                    openConfirm({
+                      title: 'Descartar alterações não salvas?',
+                      description:
+                        'Há edições pendentes no card atual. Deseja voltar à tela de Carreiras e descartá-las?',
+                      confirmLabel: 'Ir para Carreiras',
+                      variant: 'danger',
+                      onConfirm: goHub,
+                    });
+                    return;
+                  }
+                  goHub();
+                }}
+                title="Tela inicial de Carreiras"
+                className={`group flex shrink-0 items-center rounded-xl border px-2 py-1.5 text-xs font-medium transition-all duration-200 ${
+                  isCareerHubOpen
+                    ? 'border-indigo-500/50 bg-indigo-500/20 text-indigo-200'
+                    : 'border-zinc-800 bg-[#0F1115] text-zinc-300 hover:border-indigo-500/60 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                <span
+                  className={`overflow-hidden whitespace-nowrap transition-all duration-200 ease-out ${
+                    isCareerHubOpen
+                      ? 'ml-1.5 max-w-[80px] opacity-100'
+                      : 'max-w-0 opacity-0 group-hover:ml-1.5 group-hover:max-w-[80px] group-hover:opacity-100'
+                  }`}
+                >
+                  Carreiras
+                </span>
+              </button>
 
-              {/* SLOT UNIFICADO: O KnowledgeCanvas injeta sua barra de ferramentas aqui */}
-              <div id="kc-header-tools-slot" className="flex items-center" />
+              {!isCareerHubOpen && (
+                <>
+                  {/* Seletor de Visão: somente ícones, expande o rótulo suavemente no hover */}
+                  <div className="flex shrink-0 items-center gap-0.5 rounded-xl border border-zinc-800 bg-[#0F1115] p-0.5">
+                    {[
+                      { id: 'canvas', label: 'Canvas Visual', icon: Layers },
+                      { id: 'book', label: 'Modo Livro', icon: BookOpen },
+                      { id: 'review', label: 'Revisão', icon: BrainCircuit },
+                    ].map(({ id, label, icon: Icon }) => {
+                      const active = viewMode === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setViewMode(id as typeof viewMode)}
+                          title={label}
+                          className={`group flex items-center rounded-lg px-2 py-1.5 text-xs font-medium transition-all duration-200 ${
+                            active
+                              ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40'
+                              : 'text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-200 ease-out group-hover:ml-1.5 group-hover:max-w-[110px] group-hover:opacity-100">
+                            {label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* SLOT UNIFICADO: O KnowledgeCanvas injeta sua barra de ferramentas aqui */}
+                  <div id="kc-header-tools-slot" className="flex items-center" />
+                </>
+              )}
             </div>
 
             {/* DIREITA: PDF Tela Dividida + Foco + Preferências + Zen + Tema */}
@@ -602,9 +723,15 @@ export function AppShell() {
               isPdfReaderOpen && mobileSplitTab === 'pdf' ? 'hidden' : 'block'
             }`}
           >
-            {viewMode === 'canvas' && <KnowledgeCanvas />}
-            {viewMode === 'book' && <BookModeView />}
-            {viewMode === 'review' && <ReviewPanel />}
+            {isCareerHubOpen ? (
+              <CareerHubView />
+            ) : (
+              <>
+                {viewMode === 'canvas' && <KnowledgeCanvas />}
+                {viewMode === 'book' && <BookModeView />}
+                {viewMode === 'review' && <ReviewPanel />}
+              </>
+            )}
           </div>
         </div>
       </div>

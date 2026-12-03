@@ -192,11 +192,34 @@ interface KnowledgeState {
     name: string,
     icon?: string,
     color?: string,
-    description?: string
+    description?: string,
+    options?: {
+      coverBlobId?: string | null;
+      coverFit?: 'cover' | 'contain';
+      coverPosition?: 'center' | 'top' | 'bottom';
+      hideOverlayTitle?: boolean;
+      isPinned?: boolean;
+      isFavorite?: boolean;
+      autoSelect?: boolean;
+    }
   ) => Promise<void>;
   updateWorkspace: (
     workspaceId: string,
-    patch: Partial<Pick<Workspace, 'name' | 'icon' | 'color' | 'description'>>
+    patch: Partial<
+      Pick<
+        Workspace,
+        | 'name'
+        | 'icon'
+        | 'color'
+        | 'description'
+        | 'coverBlobId'
+        | 'coverFit'
+        | 'coverPosition'
+        | 'hideOverlayTitle'
+        | 'isPinned'
+        | 'isFavorite'
+      >
+    >
   ) => Promise<void>;
   deleteWorkspace: (workspaceId: string) => Promise<boolean>;
   updateWorkspaceBookConfig: (patch: Partial<BookProjectConfig>) => Promise<void>;
@@ -2194,7 +2217,8 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
     name: string,
     icon = '📚',
     color = '#6366f1',
-    description = ''
+    description = '',
+    options
   ) => {
     const cleanName = name.trim();
     if (!cleanName) return;
@@ -2206,6 +2230,12 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
       icon,
       color,
       description: description.trim() || undefined,
+      coverBlobId: options?.coverBlobId ?? null,
+      coverFit: options?.coverFit ?? 'cover',
+      coverPosition: options?.coverPosition ?? 'center',
+      hideOverlayTitle: options?.hideOverlayTitle ?? false,
+      isPinned: options?.isPinned ?? false,
+      isFavorite: options?.isFavorite ?? false,
       createdAt: now,
       updatedAt: now,
       deletedAt: null,
@@ -2214,7 +2244,9 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
     };
     await repo.saveWorkspace(ws);
     set((s) => ({ workspaces: [...s.workspaces, ws] }));
-    await get().selectWorkspace(ws.id);
+    if (options?.autoSelect !== false) {
+      await get().selectWorkspace(ws.id);
+    }
   },
 
   updateWorkspace: async (workspaceId, patch) => {

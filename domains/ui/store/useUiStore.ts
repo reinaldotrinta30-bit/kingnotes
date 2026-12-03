@@ -9,6 +9,8 @@ export type BookFont = 'serif' | 'sans';
 export type BookFontSize = 'sm' | 'base' | 'lg';
 export type EditorPresentationMode = 'expanded' | 'side';
 export type PdfReaderSide = 'left' | 'right';
+export type CareerHubAspect = 'poster' | 'portrait' | 'square' | 'landscape';
+export type CareerHubCardSize = 'sm' | 'md' | 'lg';
 
 export interface UserPreferences {
   cardDensity: CardDensity;
@@ -19,6 +21,8 @@ export interface UserPreferences {
   customFontFamily: string | null;
   pdfSide: PdfReaderSide;
   pdfWidthPct: number;
+  careerHubAspect: CareerHubAspect;
+  careerHubCardSize: CareerHubCardSize;
 }
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -30,6 +34,8 @@ const DEFAULT_PREFERENCES: UserPreferences = {
   customFontFamily: null,
   pdfSide: 'left',
   pdfWidthPct: 42,
+  careerHubAspect: 'poster',
+  careerHubCardSize: 'md',
 };
 
 const PREFS_STORAGE_KEY = 'kc_preferences_v1';
@@ -55,6 +61,8 @@ export interface ConfirmDialogState {
 interface UiState {
   theme: 'dark' | 'paper';
   preferences: UserPreferences;
+  isCareerHubOpen: boolean;
+  setCareerHubOpen: (open: boolean) => void;
   isPreferencesOpen: boolean;
   isBackupOpen: boolean;
   isPdfReaderOpen: boolean;
@@ -134,6 +142,7 @@ function applyThemeToDom(theme: 'dark' | 'paper') {
 export const useUiStore = create<UiState>((set, get) => ({
   theme: 'dark',
   preferences: DEFAULT_PREFERENCES,
+  isCareerHubOpen: true,
   isPreferencesOpen: false,
   isBackupOpen: false,
   isPdfReaderOpen: false,
@@ -203,6 +212,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ preferences: DEFAULT_PREFERENCES });
   },
 
+  setCareerHubOpen: (isCareerHubOpen) => set({ isCareerHubOpen }),
   setPreferencesOpen: (isPreferencesOpen) => set({ isPreferencesOpen }),
   setBackupOpen: (isBackupOpen) => set({ isBackupOpen }),
   togglePdfReader: () => set((s) => ({ isPdfReaderOpen: !s.isPdfReaderOpen })),

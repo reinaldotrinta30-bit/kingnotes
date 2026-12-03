@@ -17,7 +17,8 @@ import { TextAlign } from '@tiptap/extension-text-align';
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import Image from '@tiptap/extension-image';
+import { StudyImage } from '../extensions/StudyImage';
+import { saveInlineImageBlob } from '../utils/inlineImageStorage';
 import { common, createLowlight } from 'lowlight';
 import { StudyUnderlineMark } from '../extensions/StudyUnderlineMark';
 import { buildCardTitleRenderProps } from '@/domains/canvas/utils/cardTitleStyle';
@@ -98,33 +99,6 @@ const CustomHorizontalRule = HorizontalRule.extend({
 
 const TEXT_COLORS = ['#e4e4e7', '#818cf8', '#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#f97316'];
 const HIGHLIGHT_COLORS = ['#fde047', '#86efac', '#7dd3fc', '#f9a8d4', '#fdba74'];
-
-async function compressImageToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onload = () => {
-        const maxWidth = 1400;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/webp', 0.85));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 interface FloatingTriggerMenu {
   kind: 'slash' | 'wikilink';
@@ -447,7 +421,7 @@ export function KnowledgeCardEditorPane({
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({ inline: false, allowBase64: true }),
+      StudyImage.configure({ inline: false, allowBase64: true }),
       CodeBlockLowlight.configure({ lowlight }),
       MathBlock,
       MermaidBlock,
@@ -501,8 +475,8 @@ export function KnowledgeCardEditorPane({
             const file = item.getAsFile();
             if (!file) continue;
             event.preventDefault();
-            compressImageToDataUrl(file).then((dataUrl) => {
-              editorRef.current?.chain().focus().setImage({ src: dataUrl }).run();
+            saveInlineImageBlob(file, 1400).then((blobRef) => {
+              editorRef.current?.chain().focus().setImage({ src: blobRef }).run();
               addToast({ message: 'Imagem colada e otimizada no card', variant: 'success' }, 2600);
             });
             return true;
@@ -721,8 +695,8 @@ export function KnowledgeCardEditorPane({
     e.target.value = '';
 
     if (file.type.startsWith('image/') && editor) {
-      const dataUrl = await compressImageToDataUrl(file);
-      editor.chain().focus().setImage({ src: dataUrl }).run();
+      const blobRef = await saveInlineImageBlob(file, 1400);
+      editor.chain().focus().setImage({ src: blobRef }).run();
       return;
     }
 

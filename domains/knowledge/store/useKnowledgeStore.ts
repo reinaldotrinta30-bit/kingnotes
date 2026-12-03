@@ -116,6 +116,7 @@ interface KnowledgeState {
   endHistoryBatch: () => void;
   clearHistory: () => void;
   bootstrap: () => Promise<void>;
+  reloadFromRepository: () => Promise<void>;
   setViewMode: (mode: ActiveViewMode) => void;
   setSearchOpen: (open: boolean) => void;
   selectWorkspace: (workspaceId: string) => Promise<void>;
@@ -620,6 +621,58 @@ export const useKnowledgeStore = create<KnowledgeState>((set, get) => {
     set({ workspaces, notebooks, studySessions });
     await get().selectWorkspace(firstWorkspaceId);
     set({ isReady: true });
+  },
+
+  reloadFromRepository: async () => {
+    const repo = getKnowledgeRepository();
+    const state = get();
+    const [workspaces, notebooks, studySessions] = await Promise.all([
+      repo.listWorkspaces(),
+      repo.listNotebooks(),
+      repo.listStudySessions(500),
+    ]);
+
+    if (workspaces.length === 0) {
+      await get().bootstrap();
+      return;
+    }
+
+    const keepWsId =
+      state.activeWorkspaceId && workspaces.some((w) => w.id === state.activeWorkspaceId)
+        ? state.activeWorkspaceId
+        : workspaces[0].id;
+
+    const [hierarchy, cards, canvasNodes, canvasEdges, canvasStrokes] = await Promise.all([
+      repo.listHierarchy(keepWsId),
+      repo.listCardMetasByWorkspace(keepWsId),
+      repo.listCanvasNodes(keepWsId),
+      repo.listCanvasConnections(keepWsId),
+      repo.listCanvasStrokes(keepWsId),
+    ]);
+
+    const cardsById: Record<string, KnowledgeCardMeta> = {};
+    for (const c of cards) cardsById[c.id] = c;
+
+    const keepHierarchyId =
+      state.selectedHierarchyId && hierarchy.some((h) => h.id === state.selectedHierarchyId)
+        ? state.selectedHierarchyId
+        : null;
+
+    cardContentCache.clear();
+
+    set({
+      workspaces,
+      notebooks,
+      studySessions,
+      activeWorkspaceId: keepWsId,
+      selectedHierarchyId: keepHierarchyId,
+      hierarchy,
+      cardsById,
+      canvasNodes,
+      canvasEdges,
+      canvasStrokes,
+      isReady: true,
+    });
   },
 
   setViewMode: (viewMode) => set({ viewMode }),

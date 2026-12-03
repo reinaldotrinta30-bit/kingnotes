@@ -17,7 +17,8 @@ import { TextAlign } from '@tiptap/extension-text-align';
 import { HorizontalRule } from '@tiptap/extension-horizontal-rule';
 import Placeholder from '@tiptap/extension-placeholder';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import Image from '@tiptap/extension-image';
+import { StudyImage } from '@/domains/knowledge/extensions/StudyImage';
+import { saveInlineImageBlob } from '@/domains/knowledge/utils/inlineImageStorage';
 import { common, createLowlight } from 'lowlight';
 import { StudyUnderlinePicker } from './StudyUnderlinePicker';
 import { StudyFontPicker } from '@/domains/canvas/components/StudyFontPicker';
@@ -84,33 +85,6 @@ const InlineHorizontalRule = HorizontalRule.extend({
 
 const QUICK_HIGHLIGHTS = ['#fde047', '#86efac', '#7dd3fc', '#f9a8d4'];
 const QUICK_TEXT_COLORS = ['#e4e4e7', '#818cf8', '#34d399', '#fbbf24', '#fb7185'];
-
-async function compressPastedImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new window.Image();
-      img.onload = () => {
-        const maxWidth = 1200;
-        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(reader.result as string);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/webp', 0.85));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 interface InlineCardEditorProps {
   cardId: string;
@@ -188,7 +162,7 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({ inline: false, allowBase64: true }),
+      StudyImage.configure({ inline: false, allowBase64: true }),
       CodeBlockLowlight.configure({ lowlight }),
       MathBlock,
       MermaidBlock,
@@ -218,8 +192,8 @@ export function InlineCardEditor({ cardId, onFinish, onOpenDetails }: InlineCard
             const file = item.getAsFile();
             if (!file) continue;
             event.preventDefault();
-            compressPastedImage(file).then((dataUrl) => {
-              editorRef.current?.chain().focus().setImage({ src: dataUrl }).run();
+            saveInlineImageBlob(file, 1200).then((blobRef) => {
+              editorRef.current?.chain().focus().setImage({ src: blobRef }).run();
               addToast({ message: 'Print colado direto no card', variant: 'success' }, 2200);
             });
             return true;

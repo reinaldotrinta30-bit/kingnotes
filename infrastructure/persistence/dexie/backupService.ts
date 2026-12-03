@@ -342,3 +342,58 @@ export async function restoreFullBackup(rawJson: string): Promise<KnowledgeCanva
     blobs: restoredBlobs.length,
   };
 }
+
+/**
+ * Zera todas as tabelas locais do IndexedDB (ideal para apagar dados de teste
+ * antes da primeira sincronização com o Supabase).
+ * Preserva tema, preferências visuais e cores RGB recentes.
+ */
+export async function resetLocalDatabase(): Promise<void> {
+  await db.transaction(
+    'rw',
+    [
+      db.workspaces,
+      db.hierarchy,
+      db.cardsMeta,
+      db.cardContents,
+      db.canvasNodes,
+      db.canvasConnections,
+      db.reviewLogs,
+      db.notebooks,
+      db.studySessions,
+      db.canvasStrokes,
+      db.blobs,
+    ],
+    async () => {
+      await Promise.all([
+        db.workspaces.clear(),
+        db.hierarchy.clear(),
+        db.cardsMeta.clear(),
+        db.cardContents.clear(),
+        db.canvasNodes.clear(),
+        db.canvasConnections.clear(),
+        db.reviewLogs.clear(),
+        db.notebooks.clear(),
+        db.studySessions.clear(),
+        db.canvasStrokes.clear(),
+        db.blobs.clear(),
+      ]);
+    }
+  );
+
+  if (typeof window !== 'undefined') {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (
+        key &&
+        (key.startsWith('kc_vp_') ||
+          key.startsWith('kc_last_sync_') ||
+          key === 'kc_pdf_library_v1')
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  }
+}

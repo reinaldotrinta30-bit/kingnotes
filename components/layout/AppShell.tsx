@@ -17,9 +17,17 @@ import {
   SlidersHorizontal,
   Settings2,
   FileText,
+  Cloud,
+  CloudOff,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import { useKnowledgeStore } from '@/domains/knowledge/store/useKnowledgeStore';
 import { useUiStore } from '@/domains/ui/store/useUiStore';
+import { useSyncStore } from '@/domains/sync/store/useSyncStore';
+import { getSupabaseClient } from '@/infrastructure/persistence/supabase/supabaseClient';
+import { getHybridSyncRepository } from '@/infrastructure/persistence/repositoryFactory';
+import { clearCardPreviewCache } from '@/domains/canvas/components/CardRichPreview';
 import { KnowledgeCanvas } from '@/domains/canvas/components/KnowledgeCanvas';
 import { BookModeView } from '@/domains/book/components/BookModeView';
 import { ReviewPanel } from '@/domains/review/components/ReviewPanel';
@@ -31,12 +39,14 @@ import { PdfStudyPanel } from '@/domains/pdf/components/PdfStudyPanel';
 import { BackupModal } from './BackupModal';
 import { PreferencesModal } from './PreferencesModal';
 import { WorkspaceManagerModal } from './WorkspaceManagerModal';
+import { CloudAuthModal } from './CloudAuthModal';
 import { UiOverlays } from './UiOverlays';
 
 export function AppShell() {
   const {
     isReady,
     bootstrap,
+    reloadFromRepository,
     viewMode,
     setViewMode,
     setSearchOpen,
@@ -70,6 +80,13 @@ export function AppShell() {
     clearTransientCanvasUi,
   } = useUiStore();
 
+  const {
+    user: cloudUser,
+    status: syncStatus,
+    pendingCount,
+    setAuthModalOpen,
+  } = useSyncStore();
+
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [workspaceDraft, setWorkspaceDraft] = useState('');
   const [isWorkspaceManagerOpen, setIsWorkspaceManagerOpen] = useState(false);
@@ -93,6 +110,63 @@ export function AppShell() {
     hydrateUi();
     bootstrap();
   }, [hydrateUi, bootstrap]);
+
+  // Ciclo de vida da Nuvem: restaura sessão Supabase, sincroniza ao abrir/voltar para a aba e ouve online/offline
+  useEffect(() => {
+    const client = getSupabaseClient();
+    const hybrid = getHybridSyncRepository();
+    if (!client || !hybrid) return;
+
+    const unsubscribeRemote = hybrid.onRemoteDataApplied(({ settingsChanged }) => {
+      clearCardPreviewCache();
+      if (settingsChanged) hydrateUi();
+      void reloadFromRepository();
+    });
+
+    client.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (u) {
+        useSyncStore.getState().setUser({ id: u.id, email: u.email ?? '' });
+        void hybrid.syncNow();
+      } else {
+        useSyncStore.getState().setUser(null);
+      }
+    });
+
+    const { data: authSub } = client.auth.onAuthStateChange((_event, session) => {
+      const u = session?.user;
+      if (u) {
+        useSyncStore.getState().setUser({ id: u.id, email: u.email ?? '' });
+        void hybrid.syncNow();
+      } else {
+        useSyncStore.getState().setUser(null);
+      }
+    });
+
+    const handleOnline = () => {
+      if (useSyncStore.getState().user) void hybrid.syncNow();
+    };
+    const handleOffline = () => {
+      if (useSyncStore.getState().user) useSyncStore.getState().setStatus('offline');
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && useSyncStore.getState().user) {
+        void hybrid.syncNow();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      unsubscribeRemote();
+      authSub.subscription.unsubscribe();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [hydrateUi, reloadFromRepository]);
 
   useEffect(() => {
     const onShortcut = (e: KeyboardEvent) => {
@@ -173,9 +247,49 @@ export function AppShell() {
             <span className="text-sm font-semibold tracking-tight text-zinc-100">
               Knowledge Canvas
             </span>
-            <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-300">
-              LOCAL
-            </span>
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              title={
+                cloudUser
+                  ? `Conectado como ${cloudUser.email} — clique para gerenciar sincronização`
+                  : 'Conectar ao Supabase para sincronizar na nuvem'
+              }
+              className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
+                !cloudUser
+                  ? 'border-zinc-700/80 bg-zinc-800/80 text-zinc-300 hover:border-indigo-500/60 hover:text-indigo-200'
+                  : syncStatus === 'syncing'
+                  ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-300'
+                  : syncStatus === 'error'
+                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
+                  : syncStatus === 'offline'
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+              }`}
+            >
+              {!cloudUser ? (
+                <>
+                  <CloudOff className="h-3 w-3" /> LOCAL
+                </>
+              ) : syncStatus === 'syncing' ? (
+                <>
+                  <RefreshCw className="h-3 w-3 animate-spin" /> SYNC
+                </>
+              ) : syncStatus === 'error' ? (
+                <>
+                  <AlertCircle className="h-3 w-3" /> ERRO
+                </>
+              ) : syncStatus === 'offline' ? (
+                <>
+                  <CloudOff className="h-3 w-3" /> OFFLINE
+                </>
+              ) : (
+                <>
+                  <Cloud className="h-3 w-3" />
+                  NUVEM{pendingCount > 0 ? ` (${pendingCount})` : ''}
+                </>
+              )}
+            </button>
           </div>
 
           <div className="border-b border-zinc-800/60 px-3 py-2.5">
@@ -501,6 +615,7 @@ export function AppShell() {
         isOpen={isWorkspaceManagerOpen}
         onClose={() => setIsWorkspaceManagerOpen(false)}
       />
+      <CloudAuthModal />
       <BackupModal isOpen={isBackupOpen} onClose={() => setBackupOpen(false)} />
       <PreferencesModal />
       <UiOverlays />

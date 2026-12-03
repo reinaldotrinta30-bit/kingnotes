@@ -12,6 +12,10 @@ import {
 import { getKnowledgeRepository } from '@/infrastructure/persistence/repositoryFactory';
 import { useKnowledgeStore } from '@/domains/knowledge/store/useKnowledgeStore';
 import { ClozeText } from '@/domains/review/components/ClozeText';
+import {
+  getCachedInlineImageSrc,
+  resolveInlineImageSrc,
+} from '@/domains/knowledge/utils/inlineImageStorage';
 import { getFontFamilyCss } from '../utils/studyFonts';
 
 interface TipTapMark {
@@ -31,6 +35,39 @@ const previewCache = new Map<string, TipTapNode>();
 
 export function setCardPreviewCache(cardId: string, doc: Record<string, unknown>) {
   previewCache.set(cardId, doc as unknown as TipTapNode);
+}
+
+export function clearCardPreviewCache() {
+  previewCache.clear();
+}
+
+function InlinePreviewImage({ src, alt }: { src: string; alt: string }) {
+  const [resolved, setResolved] = useState<string | null>(() => getCachedInlineImageSrc(src));
+
+  useEffect(() => {
+    const immediate = getCachedInlineImageSrc(src);
+    if (immediate) {
+      setResolved(immediate);
+      return;
+    }
+    let active = true;
+    resolveInlineImageSrc(src).then((url) => {
+      if (active) setResolved(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [src]);
+
+  if (!resolved) {
+    return (
+      <div className="my-1.5 inline-flex items-center rounded-lg border border-zinc-800/80 bg-zinc-900/50 px-2.5 py-1.5 text-[11px] text-zinc-500">
+        Carregando imagem...
+      </div>
+    );
+  }
+
+  return <img src={resolved} alt={alt} />;
 }
 
 export function isPlaceholderExcerpt(excerpt?: string | null): boolean {
@@ -302,7 +339,7 @@ function renderTipTapNode(node: TipTapNode, key: string): React.ReactNode {
     case 'image': {
       const src = node.attrs?.src as string | undefined;
       if (!src) return null;
-      return <img key={key} src={src} alt={(node.attrs?.alt as string) ?? ''} />;
+      return <InlinePreviewImage key={key} src={src} alt={(node.attrs?.alt as string) ?? ''} />;
     }
     case 'mathBlock': {
       const latex = (node.attrs?.latex as string) ?? '';
